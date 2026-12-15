@@ -1,0 +1,40 @@
+name: Xcode 27.0 compatibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios-xcode27-compat.yml'
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select exact Xcode 27.0 SDK
+        shell: bash
+        run: |
+          found=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app/Contents/Developer" ] || continue
+            ver=$(DEVELOPER_DIR="$app/Contents/Developer" xcodebuild -version 2>/dev/null | head -1 || true)
+            sdk=$(DEVELOPER_DIR="$app/Contents/Developer" xcodebuild -version -sdk iphoneos SDKVersion 2>/dev/null || true)
+            if [[ "$ver" =~ ^Xcode\ 27(\.0(\.[0-9]+)?)?$ ]] && [[ "$sdk" =~ ^27\.0(\.[0-9]+)?$ ]]; then
+              found="$app/Contents/Developer"
+              break
+            fi
+          done
+          if [ -z "$found" ]; then
+            echo "::error::No Xcode 27.0 with the 27.0 iPhone SDK installed on this runner. Compatibility is not verified."
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$found" >> "$GITHUB_ENV"
+      - run: xcodebuild -version && xcodebuild -version -sdk iphoneos SDKVersion
+      - run: brew install xcodegen
+      - run: python3 ios-mobile-lab/bootstrap.py
+      - working-directory: ios-mobile-lab/.work/jolt-lab
+        run: xcodebuild -project LocSim.xcodeproj -scheme LocSim -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build

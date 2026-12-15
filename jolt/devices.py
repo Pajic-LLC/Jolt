@@ -59,7 +59,7 @@ def info(udid, network=False):
             "region":p.get("RegionInfo")}
 
 def ids(network=False):
-    return list(dict.fromkeys(x.strip() for x in run(["idevice_id","-l"]+(["--network"] if network else ["--usb"])).decode().splitlines()
+    return list(dict.fromkeys(x.strip() for x in run(["idevice_id","-n" if network else "-l"]).decode().splitlines()
                               if ID.fullmatch(x.strip())))[:16]
 
 def network_ids():
@@ -77,6 +77,10 @@ def discover():
             network=[u for u in network_ids() if u not in usb]
             targets=[(u,False) for u in usb]+[(u,True) for u in network]
             found=list(pool.map(lambda t:info(*t), targets))
-        return {"state":"ready","devices":found,"message":"Device discovery complete." if found else "Connect and trust your iPhone or iPad, or enable Wi-Fi sync."}
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return {"state":"error","devices":[],"message":"USB discovery failed. Check the connection and drivers."}
+        return {"state":"ready","devices":found,"message":"Device discovery complete." if found else "No device reported by USB or Wi-Fi. Unlock your iPhone and confirm it appears in Finder or Apple Devices."}
+    except subprocess.CalledProcessError as e:
+        return {"state":"error","devices":[],"message":f"Device discovery exited with code {e.returncode}. Check Finder can see your unlocked iPhone, then retry."}
+    except subprocess.TimeoutExpired:
+        return {"state":"error","devices":[],"message":"Device discovery timed out. Reconnect the unlocked device and retry."}
+    except (OSError, ValueError):
+        return {"state":"error","devices":[],"message":"Could not start device discovery. Check the installed libimobiledevice tools."}

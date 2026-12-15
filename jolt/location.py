@@ -4,7 +4,7 @@ import re
 import shutil
 import subprocess
 import threading
-from .devices import ID, ids, info
+from .devices import ID, ids, info, network_ids
 
 def point(lat, lon):
     if type(lat) not in (int,float) or type(lon) not in (int,float):
@@ -35,6 +35,8 @@ class Session:
         self.device=None
         self.state="idle"
         self.message="No location request in this session."
+        self.mode=None
+        self.transport=None
 
     def status(self):
         with self.lock:
@@ -42,9 +44,10 @@ class Session:
                 code=self.proc.returncode
                 self.proc=None
                 self.state="unknown"
-                self.message=f"Provider exited ({code}); verify location on device. Persistence is unknown."
+                self.message=(f"Legacy command exited ({code}); verify on-device location. Persistence is unverified." if self.mode=="legacy" else f"Developer session ended ({code}); location state is unknown. Reconnect and clear if needed.")
             return {"enabled":self.enabled,"provider":bool(shutil.which("pymobiledevice3")),
-                    "state":self.state,"device":self.device,"message":self.message}
+                    "state":self.state,"device":self.device,"message":self.message,
+                    "mode":self.mode,"transport":self.transport,"persistence":"unverified"}
 
     def stop_process(self):
         if self.proc is not None:
@@ -76,19 +79,26 @@ class Session:
             exe=shutil.which("pymobiledevice3")
             if not exe:
                 raise ValueError("Install pymobiledevice3 separately")
-            if udid not in ids():
-                raise ValueError("Reconnect and trust the selected USB device")
-            d=info(udid)
+            if udid in ids():
+                d=info(udid)
+                transport="usb"
+            elif udid in network_ids():
+                d=info(udid, network=True)
+                transport="network"
+            else:
+                raise ValueError("Reconnect and trust the selected device, or enable paired Wi-Fi sync.")
             if d.get("status")!="ready" or d.get("kind") not in ("iPhone","iPad"):
                 raise ValueError("Device is not ready for testing")
             args=command(exe,udid,d.get("os"),action,coords)
             self.device=udid
+            self.mode="dvt" if int(d["os"].split(".")[0])>=17 else "legacy"
+            self.transport=transport
             self.state="unknown"
             self.message="Provider request interrupted or not confirmed; reconnect and verify GPS."
             if action=="set":
                 self.proc=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                 self.state="requested"
-                self.message="Provider started; actual GPS change and persistence are not verified."
+                self.message=("Legacy override requested; independently verify location before and after unplugging." if self.mode=="legacy" else "DVT session requested; a live host connection may be required. Actual location is unverified.")
             else:
                 self.stop_process()
                 r=subprocess.run(args,stdin=subprocess.DEVNULL,capture_output=True,timeout=45)

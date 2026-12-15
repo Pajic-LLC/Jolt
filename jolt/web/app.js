@@ -23,7 +23,7 @@ function render(){
  }else if(page==="Virtual location"){
  const blocked=demo||loading||writing||!d||d.status!=="ready"||!session.enabled||!session.provider;
  const other=session.device&&session.device!==d?.id;
- view.innerHTML=heading("Virtual location","Experimental developer testing on your own device.")+'<section class="panel map-panel" id="map-workspace"></section><div class="split"><section class="panel"><h2>Fixed location</h2><p>Enter coordinates, export a GPX waypoint or request a developer session.</p><form id="loc"><div class="fields"><label>Latitude<input name="lat" type="number" step="any" min="-90" max="90" required value="'+esc(draft.lat)+'"></label><label>Longitude<input name="lon" type="number" step="any" min="-180" max="180" required value="'+esc(draft.lon)+'"></label></div><label class="check"><input type="checkbox" name="ack" '+(draft.ack?'checked':'')+'>I own or am authorized to test this device.</label><div class="actions"><button class="primary" type="submit" '+(blocked||other||session.device?'disabled':'')+'>Set test location</button><button type="button" id="clear" '+(blocked||other?'disabled':'')+'>Clear location</button><button type="button" id="gpx">Export GPX</button></div></form><div id="loc-message" role="status" class="status">'+esc(demo?"Demo only. No device requests.":session.message||"Session not checked.")+'</div></section><section class="panel"><h2>Compatibility</h2>'+row("Provider",session.provider?"Detected":"Not installed")+row("Experimental access",session.enabled?"Enabled":"Disabled")+row("Session",session.state)+row("Provider mode",session.mode)+row("Request transport",session.transport)+row("Untethered operation","Not verified")+'<p>Wi-Fi mode requires a trusted, previously paired device and a reachable computer. For deliberate persistence tests follow the hardware protocol, then reconnect and clear. A provider response is not evidence of actual GPS.</p></section></div>';
+ view.innerHTML=heading("Virtual location","Experimental developer testing on your own device.")+'<section class="panel map-panel" id="map-workspace"></section><div class="split"><section class="panel"><h2>Fixed location</h2><p>Enter coordinates, export a GPX waypoint or request a developer session.</p><form id="loc"><div class="fields"><label>Latitude<input name="lat" type="number" step="any" min="-90" max="90" required value="'+esc(draft.lat)+'"></label><label>Longitude<input name="lon" type="number" step="any" min="-180" max="180" required value="'+esc(draft.lon)+'"></label></div><label class="check"><input type="checkbox" name="ack" '+(draft.ack?'checked':'')+'>I own or am authorized to test this device.</label><div class="actions"><button class="primary" type="submit" '+(blocked||other||session.device?'disabled':'')+'>Set test location</button><button type="button" id="clear" '+(blocked||other?'disabled':'')+'>Clear location</button><button type="button" id="gpx">Export GPX</button></div></form><div id="loc-message" role="status" class="status">'+esc(demo?"Demo only. No device requests.":session.message||"Session not checked.")+'</div></section><section class="panel"><h2>Compatibility</h2>'+row("Provider",session.provider?"Detected":"Not installed")+row("Experimental access",session.enabled?"Enabled":"Disabled")+'<div class="row"><span>Session</span><b id="loc-state">'+esc(session.state)+'</b></div><div class="row"><span>Provider mode</span><b id="loc-mode">'+esc(session.mode)+'</b></div><div class="row"><span>Request transport</span><b id="loc-transport">'+esc(session.transport)+'</b></div>'+row("Untethered operation","Not verified")+'<p>Wi-Fi mode requires a trusted, previously paired device and a reachable computer. For deliberate persistence tests follow the hardware protocol, then reconnect and clear. A provider response is not evidence of actual GPS.</p></section></div>';
  const form=$("#loc");window.mountJoltMap($("#map-workspace"),token,(lat,lon)=>{draft.lat=String(lat);draft.lon=String(lon);form.elements.lat.value=draft.lat;form.elements.lon.value=draft.lon;});form.addEventListener("input",()=>{const f=new FormData(form);draft={lat:String(f.get("lat")??""),lon:String(f.get("lon")??""),ack:f.has("ack")};});
  form.addEventListener("submit",e=>{e.preventDefault();mutate("set");});$("#clear").onclick=()=>mutate("clear");$("#gpx").onclick=exportGPX;
  }else if(["Files","Media","Backups","Firmware"].includes(page)){
@@ -42,3 +42,31 @@ $("#device").onchange=e=>{selected=e.target.value;draft.ack=false;render();};$("
 function navigate(){try{const v=decodeURIComponent(location.hash.slice(1));page=routes.includes(v)?v:"Overview";}catch{page="Overview";}render();}
 window.addEventListener("hashchange",navigate);navigate();refresh();
 setInterval(()=>{if($("#auto").checked&&!document.hidden&&["Overview","Diagnostics"].includes(page)&&!document.activeElement?.matches("input,select,button"))refresh();},12000);
+
+let pollingLocation=false;
+async function pollLocation(){
+ if(page!=="Virtual location"||demo||loading||writing||document.hidden||pollingLocation)return;
+ pollingLocation=true;
+ try{
+  const next=await api("/api/location");
+  if(page!=="Virtual location"||demo||loading||writing)return;
+  const changed=next.state!==session.state||next.message!==session.message||next.device!==session.device;
+  session=next;
+  for(const [id,value] of [["#loc-state",session.state],["#loc-mode",session.mode],["#loc-transport",session.transport]]){
+   const e=$(id);if(e)e.textContent=value??"Unavailable";
+  }
+  if(changed&&$("#loc-message"))$("#loc-message").textContent=session.message;
+  const d=current(),blocked=!d||d.status!=="ready"||!session.enabled||!session.provider,other=session.device&&session.device!==d?.id;
+  const set=$("#loc button[type=submit]"),clear=$("#clear");
+  if(set)set.disabled=!!(blocked||other||session.device);
+  if(clear)clear.disabled=!!(blocked||other);
+ }catch{
+  if(page==="Virtual location"&&!demo&&!writing&&$("#loc-message")){
+   $("#loc-message").textContent="Connection to Jolt lost. Device location state is unknown.";
+   const set=$("#loc button[type=submit]"),clear=$("#clear");
+   if(set)set.disabled=true;
+   if(clear)clear.disabled=true;
+  }
+ }finally{pollingLocation=false;}
+}
+setInterval(pollLocation,2500);

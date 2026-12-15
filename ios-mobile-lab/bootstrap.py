@@ -51,12 +51,13 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--team",help="Optional local Apple development team ID, not a secret")
     p.add_argument("--open",action="store_true",help="Open the prepared project in Xcode")
+    p.add_argument("--reference",action="store_true",help="Keep the unbranded reference UI")
     args=p.parse_args()
     try:
         config=team_config(args.team) if args.team else None
         prerequisites()
         WORK.mkdir(mode=0o700,parents=True,exist_ok=True)
-        dest=WORK/"reference"
+        dest=WORK/("reference" if args.reference else "jolt-lab")
         if dest.exists() or dest.is_symlink():
             raise ValueError("A lab checkout already exists. Open its Xcode project or move it aside manually.")
         with tempfile.TemporaryDirectory(prefix="prepare-",dir=WORK) as tmp:
@@ -65,7 +66,7 @@ def main():
             run(["git","remote","add","origin",UPSTREAM],root)
             run(["git","fetch","--depth","1","origin",REVISION],root)
             run(["git","checkout","--detach","FETCH_HEAD"],root)
-            prepare(root)
+            prepare(root, branded=not args.reference)
             archive=Path(tmp)/"idevice.zip"
             run(["curl","--fail","--location","--retry","3","--output",archive,FRAMEWORK])
             check_archive(archive)

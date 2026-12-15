@@ -1,5 +1,6 @@
 """Experimental developer location provider. Never infers persistence from process state."""
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -13,7 +14,7 @@ def point(lat, lon):
         raise ValueError("Coordinates outside valid range")
     return float(lat), float(lon)
 
-def command(exe, udid, version, action, coordinates=None):
+def command(exe, udid, version, action, coordinates=None, transport='usb'):
     if not isinstance(udid,str) or not ID.fullmatch(udid):
         raise ValueError("Invalid device identifier")
     if not isinstance(version,str) or not re.fullmatch(r"\d+(?:\.\d+){0,3}",version):
@@ -21,11 +22,21 @@ def command(exe, udid, version, action, coordinates=None):
     if action not in ("set","clear"):
         raise ValueError("Unsupported operation")
     args = [exe,"developer"] + (["dvt"] if int(version.split(".")[0]) >= 17 else [])
+    if transport not in ("usb","network"):
+        raise ValueError("Unknown transport")
     args += ["simulate-location",action,"--udid",udid]
+    if transport=="network":
+        args.append("--mobdev2")
     if action == "set":
         lat,lon = point(*coordinates)
         args += ["--",str(lat),str(lon)]
     return args
+
+def provider_env():
+    # Prevent inherited device or tunnel selectors from overriding the UI choice.
+    return {k:v for k,v in os.environ.items()
+            if not k.upper().startswith("PYMOBILEDEVICE3_")
+            and k.upper()!="USBMUXD_SOCKET_ADDRESS"}
 
 class Session:
     def __init__(self, enabled=False):
@@ -89,25 +100,25 @@ class Session:
                 raise ValueError("Reconnect and trust the selected device, or enable paired Wi-Fi sync.")
             if d.get("status")!="ready" or d.get("kind") not in ("iPhone","iPad"):
                 raise ValueError("Device is not ready for testing")
-            args=command(exe,udid,d.get("os"),action,coords)
+            args=command(exe,udid,d.get("os"),action,coords,transport)
             self.device=udid
             self.mode="dvt" if int(d["os"].split(".")[0])>=17 else "legacy"
             self.transport=transport
             self.state="unknown"
             self.message="Provider request interrupted or not confirmed; reconnect and verify GPS."
             if action=="set":
-                self.proc=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                self.proc=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=provider_env())
                 self.state="requested"
                 self.message=("Legacy override requested; independently verify location before and after unplugging." if self.mode=="legacy" else "DVT session requested; a live host connection may be required. Actual location is unverified.")
             else:
                 self.stop_process()
-                r=subprocess.run(args,stdin=subprocess.DEVNULL,capture_output=True,timeout=45)
+                r=subprocess.run(args,stdin=subprocess.DEVNULL,capture_output=True,timeout=45,env=provider_env())
                 if r.returncode==0:
                     self.state="clear_requested"
                     self.message="Clear command completed. Independently verify real GPS before continuing."
                     self.device=None
                 else:
-                    self.message="Clear command failed. Reconnect and retry; GPS state is unknown."
+                    self.message=f"Clear command failed (exit {r.returncode}). Reconnect and retry; GPS state is unknown."
             return self.status()
 
     def close(self):

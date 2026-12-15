@@ -25,9 +25,9 @@ References:
 
 From your Jolt checkout on a Mac with Xcode 27.1 or later and XcodeGen:
 
-    python3 ios-mobile-lab/bootstrap.py --open
+    python3 ios-mobile-lab/bootstrap.py --open --verifier
 
-The bootstrap prepares the branded variant by default and verifies the pinned framework checksum. Add --reference for the upstream UI variant. Select your paid Apple Developer team in Xcode for the application, packet-tunnel extension and widgets extension, then choose your own iPhone as destination and run. The team can also be specified locally with --team TEAMID. The generated project is in ios-mobile-lab/.work/jolt-lab/LocSim.xcodeproj. Do not commit the generated workspace, provisioning profiles or pairing material. Follow the app's own authorized pairing flow. The onboarding guide does not perform pairing itself.
+The bootstrap prepares the branded variant by default and verifies the pinned framework checksum. Add --reference for the upstream UI variant. Select your paid Apple Developer team in Xcode for the application, packet-tunnel extension and widgets extension, then choose your own iPhone as destination and run. The team can also be specified locally with --team TEAMID. The generated project is in ios-mobile-lab/.work/jolt-lab/LocSim.xcodeproj. The optional --verifier flag generates the independent verifier alongside it in .work/verify. Use --reuse to reopen an existing prepared project without rebuilding its source; this does not update the existing checkout. Do not commit the generated workspace, provisioning profiles or pairing material. Follow the app's own authorized pairing flow. The onboarding guide does not perform pairing itself.
 
 The branded lab disables the optional upstream survey, but the remaining upstream features and network calls have not yet undergone a complete dependency/privacy audit. The branded app is not a production release.
 

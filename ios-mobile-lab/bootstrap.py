@@ -1,0 +1,93 @@
+"""Create a reproducible, locally signable Mobile Lab project on a Mac.
+
+No Apple credentials, pairing records or profiles are requested or uploaded.
+Signing, installation and device trust are deliberately left to Xcode and its user.
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from prepare import REVISION, prepare
+
+UPSTREAM = "https://github.com/Rockykln/locsim.git"
+FRAMEWORK = "https://github.com/jkcoxson/idevice/releases/download/v0.1.68/idevice-xcframework-v0.1.68.zip"
+FRAMEWORK_SHA256 = "c9eccdd1942de756d746a2569d93302774ab0eff1cff314ec8118f768b3d8dc7"
+WORK = Path(__file__).resolve().parent / ".work"
+
+def run(args, cwd=None):
+    subprocess.run([str(x) for x in args], cwd=cwd, check=True)
+
+def team_config(team):
+    if not re.fullmatch(r"[A-Z0-9]{10}",team):
+        raise ValueError("Enter a 10-character Apple development team ID")
+    return "DEVELOPMENT_TEAM = "+team+"\n"
+
+def check_archive(path):
+    with path.open("rb") as f:
+        digest=hashlib.sha256()
+        for chunk in iter(lambda:f.read(1024*1024),b""):
+            digest.update(chunk)
+    if digest.hexdigest()!=FRAMEWORK_SHA256:
+        raise ValueError("Pinned framework checksum mismatch; refusing to extract.")
+
+def prerequisites():
+    if sys.platform!="darwin":
+        raise ValueError("A Mac with Xcode 27.1 or later is required for this lab.")
+    for tool in ("git","curl","ditto","xcodegen","xcodebuild"):
+        if not shutil.which(tool):
+            raise ValueError("Missing "+tool+". Install Xcode and XcodeGen locally first.")
+    version=subprocess.check_output(["xcodebuild","-version"],text=True)
+    m=re.search(r"Xcode (\d+)\.(\d+)",version)
+    if not m or tuple(map(int,m.groups()))<(27,1):
+        raise ValueError("The pinned reference requires Xcode 27.1 or later.")
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--team",help="Optional local Apple development team ID, not a secret")
+    p.add_argument("--open",action="store_true",help="Open the prepared project in Xcode")
+    args=p.parse_args()
+    try:
+        config=team_config(args.team) if args.team else None
+        prerequisites()
+        WORK.mkdir(mode=0o700,parents=True,exist_ok=True)
+        dest=WORK/"reference"
+        if dest.exists() or dest.is_symlink():
+            raise ValueError("A lab checkout already exists. Open its Xcode project or move it aside manually.")
+        with tempfile.TemporaryDirectory(prefix="prepare-",dir=WORK) as tmp:
+            root=Path(tmp)/"reference"
+            run(["git","init",root])
+            run(["git","remote","add","origin",UPSTREAM],root)
+            run(["git","fetch","--depth","1","origin",REVISION],root)
+            run(["git","checkout","--detach","FETCH_HEAD"],root)
+            prepare(root)
+            archive=Path(tmp)/"idevice.zip"
+            run(["curl","--fail","--location","--retry","3","--output",archive,FRAMEWORK])
+            check_archive(archive)
+            extracted=Path(tmp)/"framework"
+            run(["ditto","-x","-k",archive,extracted])
+            source=extracted/"swift/IDevice.xcframework"
+            if not source.is_dir():
+                raise ValueError("Pinned archive is missing its XCFramework")
+            (root/"Frameworks").mkdir(exist_ok=True)
+            shutil.move(str(source),str(root/"Frameworks/IDevice.xcframework"))
+            if config:
+                (root/"Config/Local.xcconfig").write_text(config,encoding="utf-8")
+            run(["xcodegen","generate"],root)
+            root.rename(dest)
+        project=dest/"LocSim.xcodeproj"
+        print("Prepared:",project)
+        print("Select your paid Apple Developer team for the app and both extensions; build to your own iPhone.")
+        print("Do not upload a pairing record or signing material to GitHub.")
+        if args.open:
+            run(["open",project])
+    except (ValueError,OSError,subprocess.CalledProcessError) as e:
+        p.exit(1,"Mobile Lab: "+str(e)+"\n")
+
+if __name__=="__main__":
+    main()

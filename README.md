@@ -1,6 +1,6 @@
 # Jolt
 
-Pajic Systems · engineering preview 0.5.0 · working name pending clearance.
+Pajic Systems · engineering preview 0.6.0 · working name pending clearance.
 
 Local device management workspace. Browser mode and an optional desktop webview shell are available from source; no signed native installer yet. No hardware compatibility or unplugged location persistence is certified.
 
@@ -50,3 +50,11 @@ The Desktop preview workflow packages unsigned macOS and Windows applications vi
 ## Device libraries
 
 Files and Media provide read-only AFC directory output (Media starts at /DCIM). Backups inventories existing metadata in standard MobileSync folders, without decoding or exposing backup contents. Firmware queries IPSW.me on explicit request using the selected model identifier only; signing status is reported, not independently verified. No file transfer, backup creation, restore or firmware flashing is implemented. Hardware validation remains required.
+
+## Location priority: unplugged versus untethered
+
+For authorized tests only. Jolt now discovers trusted Wi-Fi sync devices as well as USB devices. On macOS, first pair your phone and enable "Show this iPhone when on Wi-Fi" in Finder; on supported Windows Apple device software enable Wi-Fi sync. Connect both to the same trusted network. Unplug and refresh Jolt, then select the network device and initiate a test request. Provider/network support varies; the displayed request transport describes discovery, not independently verified traffic. File and media modules still require USB. No automatic reapplication on disconnect is performed.
+
+Modern DVT simulation is a live session according to upstream documentation; an unplugged phone with a reachable host is not fully untethered. Legacy commands can exit while the override remains, but Jolt never assumes this from exit status. Jolt Verify (ios-verifier/) is an independent iOS test companion to capture fresh Core Location observations with the computer disconnected. It does not simulate location itself. No supported mechanism for fully untethered modern iOS has been established in Jolt yet. Clear and verify real GPS after any test, and do not rely on simulated locations for navigation or emergency use.
+
+Sources: https://doronz88.github.io/pymobiledevice3/latest/cli/developer/ and https://doronz88.github.io/pymobiledevice3/latest/guides/ios17-tunnels/.

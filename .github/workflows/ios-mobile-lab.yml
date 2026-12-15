@@ -4,12 +4,16 @@ on:
   push:
     branches: [main]
     paths:
-      - 'ios-mobile-lab/prepare.py'
+      - 'ios-mobile-lab/*.py'
       - '.github/workflows/ios-mobile-lab.yml'
 permissions:
   contents: read
 jobs:
   compile-reference:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [reference, branded]
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -22,7 +26,13 @@ jobs:
           ref: 4e91ba82e84fbd26e07fa1a3fe9f14be31f00f74
           path: reference
           persist-credentials: false
-      - run: python3 ios-mobile-lab/prepare.py reference
+      - name: Apply selected overlay
+        run: |
+          if [ '${{ matrix.variant }}' = branded ]; then
+            python3 ios-mobile-lab/prepare.py reference --branded
+          else
+            python3 ios-mobile-lab/prepare.py reference
+          fi
       - run: xcodebuild -version
       - run: brew install xcodegen
       - name: Fetch pinned device-service framework
@@ -42,10 +52,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/reference-artifact"
           ditto "$RUNNER_TEMP/mobile-lab/Build/Products/Debug-iphoneos/LocSim.app" "$RUNNER_TEMP/reference-artifact/LocSim.app"
           cp reference/LICENSE reference/THIRD_PARTY_LICENSES.md reference/THIRD_PARTY_NOTICES.md "$RUNNER_TEMP/reference-artifact/"
-          echo 'Rockykln/locsim @ 4e91ba82e84fbd26e07fa1a3fe9f14be31f00f74; bundle IDs modified for Pajic QA; not a Jolt release.' > "$RUNNER_TEMP/reference-artifact/PROVENANCE.txt"
+          echo 'Rockykln/locsim @ 4e91ba82e84fbd26e07fa1a3fe9f14be31f00f74; Pajic QA variant: ${{ matrix.variant }}; not a Jolt release.' > "$RUNNER_TEMP/reference-artifact/PROVENANCE.txt"
           ditto -c -k --keepParent "$RUNNER_TEMP/reference-artifact" mobile-lab-unsigned.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: mobile-lab-unsigned-reference
+          name: mobile-lab-unsigned-${{ matrix.variant }}
           path: mobile-lab-unsigned.zip
           retention-days: 7

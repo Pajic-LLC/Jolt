@@ -24,6 +24,42 @@ def apply(root):
             }
                 .tint(Color(red: 0, green: 0.4, blue: 1))""")
     (root/"LocSim/App/JoltLabRoot.swift").write_text(SCREEN,encoding="utf-8")
+    # Make the existing background option visible on the main location screen.
+    # Respect system permission decisions; never imply that a live link proves GPS.
+    screen=root/"LocSim/Views/MapScreen.swift"
+    replace_once(screen, "    @AppStorage(SettingsKey.mapStyle)",
+        "    @AppStorage(SettingsKey.keepAlive) private var joltBackground = true\n    @AppStorage(SettingsKey.mapStyle)")
+    replace_once(screen, "            if session.backgroundDenied {", """            if !session.isSimulated {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Keep location while using other apps", isOn: $joltBackground)
+                        .font(.subheadline)
+                        .onChange(of: joltBackground) { _, enabled in
+                            if enabled { session.requestLocationPermission() }
+                            session.keepAliveChanged(enabled)
+                        }
+                    if session.isClearing {
+                        Text("Restoring location…")
+                    } else if session.state.isReconnecting || session.state.isFailure {
+                        Text("Connection interrupted. Actual location is unconfirmed.")
+                    } else if session.state == .active && session.linkOpen {
+                        Text("On-device session connected. Verify the reported location in Maps.")
+                    } else if session.state == .connecting {
+                        Text("Establishing on-device connection…")
+                    } else {
+                        Text("No active simulation session.")
+                    }
+                    Text(joltBackground && !session.backgroundDenied
+                         ? "Background mode requested; iOS may still end the session."
+                         : "Background mode unavailable. Leaving Jolt may end the simulation.")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+
+            if session.backgroundDenied {""")
+    replace_once(screen, "String(localized: \"Clear\")\n                Group {",
+        "String(localized: \"Restore Location\")\n                Group {")
+
     project=root/"project.yml"
     s=project.read_text(encoding="utf-8")
     if s.count("INFOPLIST_KEY_CFBundleDisplayName: LocSim")!=3:
@@ -69,7 +105,6 @@ SCREEN = r'''import SwiftUI
 
 struct JoltLabRoot<Content: View>: View {
     @AppStorage("jolt.lab.intro.v1") private var completed = false
-    @State private var showGuide = false
     @State private var authorized = false
     @ViewBuilder let content: () -> Content
 
@@ -94,7 +129,7 @@ struct JoltLabRoot<Content: View>: View {
                                 .foregroundStyle(.secondary)
                             step("1", "Prepare your device", "Enable Developer Mode and complete the trusted pairing setup.")
                             step("2", "Start a local session", "Allow the requested local network and VPN permissions. Initial connection requires Wi-Fi.")
-                            step("3", "Verify away from the Mac", "Use Jolt Verify to check fresh fixes after disconnecting. Ending the mobile session can restore real location.")
+                            step("3", "Verify away from the Mac", "Check the reported location in Maps after disconnecting. Ending the mobile session can restore real location.")
                             Toggle("I own or am authorized to test this device.", isOn: $authorized)
                             Button {
                                 completed = true

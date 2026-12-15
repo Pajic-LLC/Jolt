@@ -3,13 +3,15 @@ import CoreLocation
 
 struct Observation: Identifiable {
     let id = UUID()
+    let checkpoint: String
+    let started: Date
     let time: Date
     let fix: Date
     let latitude: Double
     let longitude: Double
     let accuracy: Double
     let source: String
-    var fresh: Bool { abs(time.timeIntervalSince(fix)) <= 10 && accuracy >= 0 }
+    var fresh: Bool { fix >= started && time.timeIntervalSince(fix) >= -1 && time.timeIntervalSince(fix) <= 10 && accuracy >= 0 }
 }
 
 final class LocationMonitor: NSObject, ObservableObject, CLLocationManagerDelegate {
@@ -17,6 +19,8 @@ final class LocationMonitor: NSObject, ObservableObject, CLLocationManagerDelega
     @Published var observations: [Observation] = []
     @Published var status = "Ready"
     @Published var running = false
+    private var checkpoint = "Baseline"
+    private var started = Date()
 
     override init() {
         super.init()
@@ -25,7 +29,9 @@ final class LocationMonitor: NSObject, ObservableObject, CLLocationManagerDelega
         manager.distanceFilter = kCLDistanceFilterNone
     }
 
-    func start() {
+    func start(checkpoint: String) {
+        self.checkpoint = checkpoint
+        started = Date()
         running = true
         status = "Waiting for location"
         switch manager.authorizationStatus {
@@ -53,7 +59,7 @@ final class LocationMonitor: NSObject, ObservableObject, CLLocationManagerDelega
             let source = location.sourceInformation.map {
                 $0.isSimulatedBySoftware ? "Software simulated" : ($0.isProducedByAccessory ? "Accessory" : "Not flagged")
             } ?? "Source unavailable"
-            observations.insert(Observation(time: Date(), fix: location.timestamp,
+            observations.insert(Observation(checkpoint: checkpoint, started: started, time: Date(), fix: location.timestamp,
                 latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
                 accuracy: location.horizontalAccuracy, source: source), at: 0)
         }
@@ -65,9 +71,9 @@ final class LocationMonitor: NSObject, ObservableObject, CLLocationManagerDelega
     }
     func report() -> String {
         let fmt = ISO8601DateFormatter()
-        return (["received_utc,fix_utc,latitude,longitude,accuracy_m,source,fresh"] +
+        return (["checkpoint,checkpoint_started_utc,received_utc,fix_utc,latitude,longitude,accuracy_m,source,fresh"] +
             observations.reversed().map {
-                [fmt.string(from: $0.time), fmt.string(from: $0.fix),
+                [$0.checkpoint, fmt.string(from: $0.started), fmt.string(from: $0.time), fmt.string(from: $0.fix),
                 String($0.latitude), String($0.longitude), String($0.accuracy),
                 $0.source, String($0.fresh)].joined(separator: ",")
             }).joined(separator: "\n")
@@ -77,6 +83,15 @@ final class LocationMonitor: NSObject, ObservableObject, CLLocationManagerDelega
 struct ContentView: View {
     @StateObject private var monitor = LocationMonitor()
     @Environment(\.scenePhase) private var phase
+    @State private var checkpoint = "Baseline"
+    @State private var targetLat = ""
+    @State private var targetLon = ""
+    private let checkpoints = ["Baseline", "Wired", "USB disconnected", "Host off", "Cellular only", "After screen lock", "After reboot", "After clear"]
+    private var target: CLLocation? {
+        guard let lat = Double(targetLat), let lon = Double(targetLon), lat.isFinite, lon.isFinite,
+              (-90...90).contains(lat), (-180...180).contains(lon) else { return nil }
+        return CLLocation(latitude: lat, longitude: lon)
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -88,10 +103,27 @@ struct ContentView: View {
                     }
                     Text("Location verifier").font(.title2.bold())
                     Text(monitor.status).foregroundStyle(.secondary)
+                    Picker("Test checkpoint", selection: $checkpoint) {
+                        ForEach(checkpoints, id: \.self) { Text($0).tag($0) }
+                    }.disabled(monitor.running)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Expected test location (optional)").font(.headline)
+                        TextField("Latitude", text: $targetLat).keyboardType(.numbersAndPunctuation).textFieldStyle(.roundedBorder)
+                        TextField("Longitude", text: $targetLon).keyboardType(.numbersAndPunctuation).textFieldStyle(.roundedBorder)
+                        if target == nil && (!targetLat.isEmpty || !targetLon.isEmpty) {
+                            Text("Enter valid decimal coordinates.").font(.caption).foregroundStyle(.orange)
+                        }
+                    }.disabled(monitor.running)
                     if let fix = monitor.observations.first {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("\(fix.latitude, specifier: "%.6f"), \(fix.longitude, specifier: "%.6f")").font(.title3.monospaced())
                             Text(fix.source).font(.headline)
+                            Text("Checkpoint: " + fix.checkpoint).font(.caption)
+                            if let target = target {
+                                let distance = target.distance(from: CLLocation(latitude: fix.latitude, longitude: fix.longitude))
+                                Text("Distance from expected point: \(distance, specifier: "%.0f") m")
+                                Text(fix.fresh && fix.checkpoint == checkpoint && fix.accuracy <= 100 ? (distance <= 100 ? "Fresh fix near target" : "Fresh fix outside target") : "Inconclusive — check freshness, accuracy and checkpoint").font(.caption).foregroundStyle(.secondary)
+                            }
                             Text("Fix: \(fix.fix.formatted(date: .omitted, time: .standard))")
                             Text("Accuracy: \(fix.accuracy, specifier: "%.0f") m")
                             Text(fix.fresh ? "Fresh at receipt" : "Stale or invalid at receipt").foregroundStyle(fix.fresh ? Color.blue : Color.orange)
@@ -100,7 +132,7 @@ struct ContentView: View {
                         Text("No location observations yet.").foregroundStyle(.secondary)
                     }
                     Button(monitor.running ? "Stop recording" : "Start recording") {
-                        if monitor.running { monitor.stop() } else { monitor.start() }
+                        if monitor.running { monitor.stop() } else { monitor.start(checkpoint: checkpoint) }
                     }.buttonStyle(.borderedProminent).tint(.blue)
                     Text("No network connection required. Foreground recording only. Stop and reopen recording after a lock or background test. A source without a simulation flag does not prove a real GPS fix.").font(.footnote).foregroundStyle(.secondary)
                     HStack {
@@ -113,7 +145,7 @@ struct ContentView: View {
                         VStack(alignment: .leading) {
                             Text(fix.fix.formatted(date: .omitted, time: .standard)).font(.caption.monospaced())
                             Text("\(fix.latitude, specifier: "%.6f"), \(fix.longitude, specifier: "%.6f")").font(.subheadline.monospaced())
-                            Text(fix.source).font(.caption).foregroundStyle(.secondary)
+                            Text(fix.checkpoint + " · " + fix.source).font(.caption).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         Divider()
                     }

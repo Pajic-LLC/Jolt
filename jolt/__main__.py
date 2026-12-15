@@ -8,13 +8,13 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
-from . import maps
+from . import maps, library
 from .devices import discover
 from .location import Session
 
 WEB=Path(__file__).parent/"web"
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),
-        "/map.js":("map.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/logo.svg":("logo.svg","image/svg+xml")}
+        "/library.js":("library.js","text/javascript; charset=utf-8"),"/map.js":("map.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/logo.svg":("logo.svg","image/svg+xml")}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
@@ -57,6 +57,23 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/devices","/api/location"):
             if self.token():
                 self.json(200,discover() if path=="/api/devices" else self.server.session.status())
+        elif path in ("/api/library/media","/api/library/backups","/api/library/firmware"):
+            if not self.token():
+                return
+            q=parse_qs(urlsplit(self.path).query)
+            arg=lambda k,d="":q.get(k,[d])[0]
+            try:
+                if path.endswith("/media"):
+                    data=library.media_listing(arg("device"),arg("path","/"))
+                elif path.endswith("/backups"):
+                    data=library.backup_inventory()
+                else:
+                    data=library.catalogue(library.selected(arg("device")).get("model"))
+                self.json(200,data)
+            except ValueError as e:
+                self.json(400,{"error":str(e)})
+            except (OSError,subprocess.SubprocessError):
+                self.json(503,{"error":"Provider or connection unavailable."})
         elif path=="/api/maps/config" or path=="/api/maps/search" or path.startswith("/api/maps/tile/"):
             if not self.token():
                 return

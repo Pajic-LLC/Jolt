@@ -1,6 +1,6 @@
 # Jolt
 
-Pajic Systems · engineering preview 0.4.0 · working name pending clearance.
+Pajic Systems · engineering preview 0.5.0 · working name pending clearance.
 
 Local device management workspace. Browser mode and an optional desktop webview shell are available from source; no signed native installer yet. No hardware compatibility or unplugged location persistence is certified.
 
@@ -41,4 +41,12 @@ The shell uses the platform webview, not native widgets throughout. Windows need
 
 Set your own MapTiler Cloud API key in the environment variable JOLT_MAPTILER_KEY before starting Jolt. No key is included. Activate online mode in the map workspace; tile coordinates and submitted place searches go to MapTiler, not device identifiers. Review provider usage terms, billing and attribution before commercial distribution. The offline view is a coordinate grid, not geographic imagery. The public Nominatim service is not used.
 
-Automatic USB refresh runs every 12 seconds while the app is visible and not editing location or interacting with controls. Battery cycle count and maximum capacity are shown only when the device exposes the relevant fields; missing values stay unavailable. No component authenticity claims.
+Automatic USB refresh runs every 12 seconds in Overview and Diagnostics while the app is visible and not interacting with controls. Battery cycle count and maximum capacity are shown only when the device exposes the relevant fields; missing values stay unavailable. No component authenticity claims.
+
+## Desktop build previews
+
+The Desktop preview workflow packages unsigned macOS and Windows applications via PyInstaller. Download artifacts from a successful GitHub Actions run. These are testing archives, not production installers; Apple drivers, libimobiledevice and the optional pymobiledevice3 CLI are installed separately and must be on PATH. No signing, notarization or production release yet.
+
+## Device libraries
+
+Files and Media provide read-only AFC directory output (Media starts at /DCIM). Backups inventories existing metadata in standard MobileSync folders, without decoding or exposing backup contents. Firmware queries IPSW.me on explicit request using the selected model identifier only; signing status is reported, not independently verified. No file transfer, backup creation, restore or firmware flashing is implemented. Hardware validation remains required.

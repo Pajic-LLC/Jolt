@@ -47,7 +47,14 @@ def info(udid):
             "build":p.get("BuildVersion"),"kind":p.get("DeviceClass"),
             "status":"ready","battery":integer(b,"BatteryCurrentCapacity",100),
             "charging":b.get("BatteryIsCharging") if type(b.get("BatteryIsCharging")) is bool else None,
-            "total":total,"free":free}
+            "total":total,"free":free,
+            "cycles":integer(b,"CycleCount"),
+            "battery_max":integer(b,"MaximumCapacityPercent",100),
+            "external_power":b.get("ExternalConnected") if type(b.get("ExternalConnected")) is bool else None,
+            "fully_charged":b.get("FullyCharged") if type(b.get("FullyCharged")) is bool else None,
+            "hardware_model":p.get("HardwareModel"),
+            "model_number":p.get("ModelNumber"),
+            "region":p.get("RegionInfo")}
 
 def ids():
     return list(dict.fromkeys(x.strip() for x in run(["idevice_id","-l"]).decode().splitlines()

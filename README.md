@@ -1,8 +1,8 @@
 # Jolt
 
-Pajic Systems · engineering preview 0.3.0 · working name pending clearance.
+Pajic Systems · engineering preview 0.4.0 · working name pending clearance.
 
-Local device management workspace. This is an early browser-based implementation, not a native installer. No hardware compatibility or unplugged location persistence is certified.
+Local device management workspace. Browser mode and an optional desktop webview shell are available from source; no signed native installer yet. No hardware compatibility or unplugged location persistence is certified.
 
 ## Run
 
@@ -18,7 +18,7 @@ For experimental location testing only, install a compatible pymobiledevice3 CLI
 
 Use Developer Mode and the developer services required by your provider version. Select the specific device, enter coordinates, explicitly acknowledge the test, then request a session. A running process or successful exit is not evidence that the GPS changed. Clear before unplugging and independently verify real GPS. If the provider fails, reconnect and use clear; do not assume the device has restored itself. Only one location session is supported per Jolt process. Untethered behavior is unknown. Closing the server terminates its managed process but cannot guarantee location restoration.
 
-The local server uses a random port, loopback binding, host validation, a per-process request token and same-origin checks for writes. No telemetry or remote maps. The location provider is optional and not bundled; review its license and compatibility before distribution.
+The local server uses a random port, loopback binding, host validation, a per-process request token and same-origin checks for writes. No telemetry. Maps are offline by default; optional online maps use MapTiler. The location provider is optional and not bundled; review its license and compatibility before distribution.
 
 ## Tests
 
@@ -29,3 +29,16 @@ The local server uses a random port, loopback binding, host validation, a per-pr
 USB discovery, per-device battery and storage reporting where available, coordinate validation, fixed location requests and restoration, GPX export, light/dark/system themes, demo workspace, explicit unavailable states. Other modules are planned, not simulated as working. No physical hardware has been tested.
 
 Provider references: https://doronz88.github.io/pymobiledevice3/latest/cli/developer/ and https://libimobiledevice.org/.
+
+## Desktop mode
+
+    python -m pip install -r requirements-desktop.txt
+    python -m jolt.desktop
+
+The shell uses the platform webview, not native widgets throughout. Windows needs WebView2; macOS needs a compatible Python/pywebview setup. Use --enable-location only for authorized device testing.
+
+## Online map and address search
+
+Set your own MapTiler Cloud API key in the environment variable JOLT_MAPTILER_KEY before starting Jolt. No key is included. Activate online mode in the map workspace; tile coordinates and submitted place searches go to MapTiler, not device identifiers. Review provider usage terms, billing and attribution before commercial distribution. The offline view is a coordinate grid, not geographic imagery. The public Nominatim service is not used.
+
+Automatic USB refresh runs every 12 seconds while the app is visible and not editing location or interacting with controls. Battery cycle count and maximum capacity are shown only when the device exposes the relevant fields; missing values stay unavailable. No component authenticity claims.

@@ -7,13 +7,14 @@ import subprocess
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
+from . import maps
 from .devices import discover
 from .location import Session
 
 WEB=Path(__file__).parent/"web"
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),
-        "/style.css":("style.css","text/css; charset=utf-8"),"/logo.svg":("logo.svg","image/svg+xml")}
+        "/map.js":("map.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/logo.svg":("logo.svg","image/svg+xml")}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
@@ -25,7 +26,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("Content-Security-Policy","default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(body)
     def json(self,status,data):
@@ -56,6 +57,21 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/devices","/api/location"):
             if self.token():
                 self.json(200,discover() if path=="/api/devices" else self.server.session.status())
+        elif path=="/api/maps/config" or path=="/api/maps/search" or path.startswith("/api/maps/tile/"):
+            if not self.token():
+                return
+            try:
+                if path=="/api/maps/config":
+                    self.json(200,{"configured":bool(maps.key())})
+                elif path=="/api/maps/search":
+                    q=parse_qs(urlsplit(self.path).query).get("q",[""])[0]
+                    self.json(200,{"places":maps.search(q)})
+                else:
+                    self.respond(200,maps.tile(path),"image/png")
+            except ValueError as e:
+                self.json(400,{"error":str(e)})
+            except (OSError,TimeoutError):
+                self.json(503,{"error":"Map provider unavailable or key rejected."})
         else:
             self.json(404,{"error":"Not found"})
     def do_POST(self):

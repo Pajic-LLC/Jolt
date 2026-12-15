@@ -1,0 +1,20 @@
+name: iOS verifier build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ios-verifier/**'
+      - '.github/workflows/ios-verifier.yml'
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - working-directory: ios-verifier
+        run: xcodegen generate
+      - working-directory: ios-verifier
+        run: xcodebuild -project JoltVerifier.xcodeproj -scheme JoltVerifier -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build

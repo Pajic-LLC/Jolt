@@ -15,7 +15,7 @@ TEXT = {".swift", ".plist", ".entitlements", ".yml", ".yaml", ".xcconfig", ".sh"
 def git(root,*args):
     return subprocess.check_output(["git","-C",str(root),*args],text=True).strip()
 
-def prepare(root):
+def prepare(root, branded=False):
     root=root.resolve()
     if git(root,"rev-parse","HEAD")!=REVISION:
         raise ValueError("Reference revision does not match the reviewed lock")
@@ -47,12 +47,16 @@ def prepare(root):
             raise ValueError("Reference bundle ID migration incomplete")
     if not modified:
         raise ValueError("No bundle IDs changed")
+    if branded:
+        from branding import apply
+        apply(root)
     return modified
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("checkout",type=Path)
+    p.add_argument("--branded",action="store_true")
     args=p.parse_args()
     print("Prepared reference build:")
-    for name in prepare(args.checkout):
+    for name in prepare(args.checkout, branded=args.branded):
         print(" -",name)

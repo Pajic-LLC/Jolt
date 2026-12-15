@@ -47,11 +47,43 @@ def prerequisites():
     if not m or tuple(map(int,m.groups()))<(27,1):
         raise ValueError("The pinned reference requires Xcode 27.1 or later.")
 
+def finish(dest,args,config):
+    project=dest/"LocSim.xcodeproj"
+    print("Prepared:",project)
+    print("Select your paid Apple Developer team for the app and both extensions; build to your own iPhone.")
+    print("Do not upload a pairing record or signing material to GitHub.")
+    if args.verifier:
+        # Keep generated Xcode projects and signing settings in the ignored lab workspace.
+        original=Path(__file__).resolve().parent.parent/"ios-verifier"
+        target=WORK/"verify"
+        if not target.exists():
+            target.mkdir(mode=0o700)
+            shutil.copytree(original/"Sources",target/"Sources")
+            shutil.copy2(original/"project.yml",target/"project.yml")
+            if config:
+                team=config.split("=",1)[1].strip()
+                p=target/"project.yml"
+                source=p.read_text(encoding="utf-8")
+                marker="        PRODUCT_BUNDLE_IDENTIFIER:"
+                if source.count(marker)!=1:
+                    raise ValueError("Unexpected verifier project layout")
+                p.write_text(source.replace(marker,"        DEVELOPMENT_TEAM: "+team+"\n"+marker),encoding="utf-8")
+            run(["xcodegen","generate"],target)
+        if not (target/"JoltVerifier.xcodeproj").is_dir():
+            raise ValueError("Verifier preparation incomplete; move .work/verify aside and retry")
+        print("Verifier:",target/"JoltVerifier.xcodeproj")
+        if args.open:
+            run(["open",target/"JoltVerifier.xcodeproj"])
+    if args.open:
+        run(["open",project])
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--team",help="Optional local Apple development team ID, not a secret")
     p.add_argument("--open",action="store_true",help="Open the prepared project in Xcode")
     p.add_argument("--reference",action="store_true",help="Keep the unbranded reference UI")
+    p.add_argument("--reuse",action="store_true",help="Open an existing prepared project without overwriting it")
+    p.add_argument("--verifier",action="store_true",help="Also generate Jolt Verify for independent testing")
     args=p.parse_args()
     try:
         config=team_config(args.team) if args.team else None
@@ -59,7 +91,12 @@ def main():
         WORK.mkdir(mode=0o700,parents=True,exist_ok=True)
         dest=WORK/("reference" if args.reference else "jolt-lab")
         if dest.exists() or dest.is_symlink():
-            raise ValueError("A lab checkout already exists. Open its Xcode project or move it aside manually.")
+            if not args.reuse or dest.is_symlink() or not (dest/"LocSim.xcodeproj").is_dir():
+                raise ValueError("A lab checkout already exists. Use --reuse to open an intact project, or move it aside manually.")
+            if config:
+                (dest/"Config/Local.xcconfig").write_text(config,encoding="utf-8")
+            finish(dest,args,config)
+            return
         with tempfile.TemporaryDirectory(prefix="prepare-",dir=WORK) as tmp:
             root=Path(tmp)/"reference"
             run(["git","init",root])
@@ -81,12 +118,7 @@ def main():
                 (root/"Config/Local.xcconfig").write_text(config,encoding="utf-8")
             run(["xcodegen","generate"],root)
             root.rename(dest)
-        project=dest/"LocSim.xcodeproj"
-        print("Prepared:",project)
-        print("Select your paid Apple Developer team for the app and both extensions; build to your own iPhone.")
-        print("Do not upload a pairing record or signing material to GitHub.")
-        if args.open:
-            run(["open",project])
+        finish(dest,args,config)
     except (ValueError,OSError,subprocess.CalledProcessError) as e:
         p.exit(1,"Mobile Lab: "+str(e)+"\n")
 

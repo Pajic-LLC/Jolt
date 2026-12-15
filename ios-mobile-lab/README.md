@@ -4,7 +4,7 @@ This is a separate upstream-based research build, not Jolt's finished iOS client
 
 Reference: Rockykln/locsim, commit 4e91ba82e84fbd26e07fa1a3fe9f14be31f00f74 (MIT; upstream copyright and notices retained). Its idevice framework is pinned to v0.1.68 and its download checked against the SHA-256 listed in the upstream build instructions.
 
-The reference keeps its upstream UI. The preparation script changes only the bundle, extension, and app-group namespaces for an isolated Pajic development build. The reference workflow builds an unsigned device app; it uses no signing credentials and does not install or pair anything. A successful build is not hardware evidence.
+The reference variant keeps its upstream UI and only changes namespaces. The branded Jolt Lab variant adds the approved bolt icon, electric-blue tint, VICE pink onboarding accents, a first-run authorization and setup guide, and disables upstream survey submission. The underlying location engine and most upstream screens are unchanged. Both variants use the same lab bundle IDs and cannot be installed side-by-side. The reference workflow builds an unsigned device app; it uses no signing credentials and does not install or pair anything. A successful build is not hardware evidence.
 
 ## Why this design
 
@@ -20,3 +20,17 @@ References:
 - https://github.com/Rockykln/locsim/tree/4e91ba82e84fbd26e07fa1a3fe9f14be31f00f74
 - https://github.com/jkcoxson/idevice
 - https://doronz88.github.io/pymobiledevice3/latest/cli/developer/
+
+## Prepare a signed development build locally
+
+From your Jolt checkout on a Mac with Xcode 27.1 or later and XcodeGen:
+
+    python3 ios-mobile-lab/bootstrap.py --open
+
+The bootstrap prepares the branded variant by default and verifies the pinned framework checksum. Add --reference for the upstream UI variant. Select your paid Apple Developer team in Xcode for the application, packet-tunnel extension and widgets extension, then choose your own iPhone as destination and run. The team can also be specified locally with --team TEAMID. The generated project is in ios-mobile-lab/.work/jolt-lab/LocSim.xcodeproj. Do not commit the generated workspace, provisioning profiles or pairing material. Follow the app's own authorized pairing flow. The onboarding guide does not perform pairing itself.
+
+The branded lab disables the optional upstream survey, but the remaining upstream features and network calls have not yet undergone a complete dependency/privacy audit. The branded app is not a production release.
+
+According to the pinned upstream README, the initial local connection needs Wi-Fi; an established session can continue on cellular. Clearing or closing the mobile session restores real location and starting a new session requires Wi-Fi again. This is a reported upstream behavior, not a Jolt hardware test result. Do not assume a simulated location survives force-quit or reboot.
+
+CI builds both variants without signing; a signed iPhone install and independent physical observations remain required. See the Jolt Verify instructions and hardware validation matrix.

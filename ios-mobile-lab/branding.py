@@ -1,0 +1,130 @@
+"""Apply a small reviewable UI-only overlay to the pinned reference.
+
+No device service, packet tunnel, or pairing implementation is changed here.
+"""
+import json
+import plistlib
+from pathlib import Path
+
+BLUE = "#0066FF"
+PINK = "#FF2D95"
+
+def replace_once(path, old, new):
+    s=path.read_text(encoding="utf-8")
+    if s.count(old)!=1:
+        raise ValueError("Unexpected pinned source in "+str(path))
+    path.write_text(s.replace(old,new,1),encoding="utf-8")
+
+def apply(root):
+    root=Path(root)
+    app=root/"LocSim/App/LocSimApp.swift"
+    replace_once(app, "            MapScreen()",
+        """            JoltLabRoot {
+                MapScreen()
+            }
+                .tint(Color(red: 0, green: 0.4, blue: 1))""")
+    (root/"LocSim/App/JoltLabRoot.swift").write_text(SCREEN,encoding="utf-8")
+    project=root/"project.yml"
+    s=project.read_text(encoding="utf-8")
+    if s.count("INFOPLIST_KEY_CFBundleDisplayName: LocSim")!=3:
+        raise ValueError("Unexpected display names")
+    project.write_text(s.replace("INFOPLIST_KEY_CFBundleDisplayName: LocSim","INFOPLIST_KEY_CFBundleDisplayName: Jolt Lab"),encoding="utf-8")
+    for rel in ("LocSim/Info.plist","LocSimTunnel/Info.plist","LocSimWidgets/Info.plist"):
+        p=root/rel
+        data=plistlib.loads(p.read_bytes())
+        data["CFBundleDisplayName"]="Jolt Lab"
+        p.write_bytes(plistlib.dumps(data,sort_keys=False))
+    # Keep upstream source and license notices, but make its survey unreachable
+    # even if an existing debug screen invokes send directly.
+    survey=root/"LocSim/Session/Survey.swift"
+    s=survey.read_text(encoding="utf-8")
+    start=s.index("    static var isOpen: Bool {")
+    end=s.index("    private static var offeredThisLaunch",start)
+    s=s[:start]+"    static var isOpen: Bool { false }\n\n"+s[end:]
+    start=s.index("    @MainActor\n    static func send(")
+    end=s.index("    /// Debug screen:",start)
+    s=s[:start]+"    @MainActor\n    static func send(_ answers: SurveyAnswers) async -> Outcome { .closed }\n\n"+s[end:]
+    start=s.index("    static let endpoint =")
+    end=s.index("    /// The server takes answers",start)
+    s=s[:start]+s[end:]
+    survey.write_text(s,encoding="utf-8")
+    # The Icon Composer asset uses our existing approved bolt geometry.
+    icon=root/"design/icon/AppIcon.icon"
+    (icon/"Assets/pin.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 120 120">'
+        '<path d="M62 13 L28 61 H57 L43 99 L100 44 H67 L82 13 Z" fill="#0066FF"/>'
+        '<path d="M43 99 L100 44 H83 Z" fill="#FF2D95"/></svg>',encoding="utf-8")
+    p=icon/"icon.json"
+    data=json.loads(p.read_text(encoding="utf-8"))
+    if len(data["groups"])!=2:
+        raise ValueError("Unexpected icon groups")
+    data["groups"]=data["groups"][:1]
+    data["groups"][0]["name"]="Jolt bolt"
+    data["groups"][0]["layers"][0]["position"]={"scale":1,"translation-in-points":[0,0]}
+    data["fill-specializations"][0]["value"]={"linear-gradient":["srgb:0.96078,0.96863,0.98824,1.00000","srgb:0.85098,0.90980,1.00000,1.00000"]}
+    data["fill-specializations"][1]["value"]={"linear-gradient":["srgb:0.04706,0.05490,0.07843,1.00000","srgb:0.09412,0.10980,0.14902,1.00000"]}
+    p.write_text(json.dumps(data,indent=2)+"\n",encoding="utf-8")
+
+SCREEN = r'''import SwiftUI
+
+struct JoltLabRoot<Content: View>: View {
+    @AppStorage("jolt.lab.intro.v1") private var completed = false
+    @State private var showGuide = false
+    @State private var authorized = false
+    @ViewBuilder let content: () -> Content
+
+    private let blue = Color(red: 0, green: 0.4, blue: 1)
+    private let pink = Color(red: 1, green: 45.0/255, blue: 149.0/255)
+
+    var body: some View {
+        Group {
+            if completed {
+                content()
+            } else {
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 22) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "bolt.fill").foregroundStyle(blue)
+                                Text("jolt").foregroundStyle(.primary)
+                                Text(".").foregroundStyle(pink)
+                            }.font(.system(size: 48, weight: .heavy))
+                            Text("Mobile Lab").font(.largeTitle.bold())
+                            Text("Independent location testing on your iPhone.")
+                                .foregroundStyle(.secondary)
+                            step("1", "Prepare your device", "Enable Developer Mode and complete the trusted pairing setup.")
+                            step("2", "Start a local session", "Allow the requested local network and VPN permissions. Initial connection requires Wi-Fi.")
+                            step("3", "Verify away from the Mac", "Use Jolt Verify to check fresh fixes after disconnecting. Ending the mobile session can restore real location.")
+                            Toggle("I own or am authorized to test this device.", isOn: $authorized)
+                            Button {
+                                completed = true
+                            } label: {
+                                Text("Continue to setup").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(blue)
+                            .disabled(!authorized)
+                            Text("Internal engineering preview · Based on LocSim (MIT). Hardware persistence is not certified.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }.padding(24).frame(maxWidth: 550)
+                            .frame(maxWidth: .infinity)
+                    }.navigationBarTitleDisplayMode(.inline)
+                }
+            }
+        }
+    }
+
+    private func step(_ number: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Text(number).font(.headline).foregroundStyle(blue)
+                .frame(width: 36, height: 36).background(blue.opacity(0.12), in: Circle())
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
+    }
+}
+'''

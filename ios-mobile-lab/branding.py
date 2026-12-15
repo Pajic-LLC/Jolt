@@ -1,6 +1,6 @@
 """Apply a small reviewable UI-only overlay to the pinned reference.
 
-No device service, packet tunnel, or pairing implementation is changed here.
+Device service and pairing protocol are unchanged. Background permission bookkeeping is corrected.
 """
 import json
 import plistlib
@@ -24,6 +24,31 @@ def apply(root):
             }
                 .tint(Color(red: 0, green: 0.4, blue: 1))""")
     (root/"LocSim/App/JoltLabRoot.swift").write_text(SCREEN,encoding="utf-8")
+    # Prefer the upstream, user-confirmed on-device setup on supported iOS versions.
+    welcome=root/"LocSim/Views/WelcomeView.swift"
+    replace_once(welcome, 'Text("A one-time setup, on this iPhone or with a computer and a USB cable.")',
+        'Text("On this iPhone: complete the pairing confirmation in Settings. A computer is only needed if on-device setup is unavailable.")')
+    replace_once(welcome, 'Text("With a Computer")', 'Text("Alternative: setup with a computer")')
+    replace_once(welcome, 'String(localized: "Pair on This iPhone")', 'String(localized: "Set up on this iPhone")')
+    # Keep upstream pairing protocol and confirmation unchanged.
+    # Permission pending must not count as a running background session.
+    keep=root/"LocSim/Session/KeepAlive.swift"
+    replace_once(keep, "    private(set) var isRunning = false",
+        "    private var requested = false\\n    private(set) var isRunning = false".replace("\\n","\n"))
+    replace_once(keep, "        guard !isRunning else { return }\\n        isRunning = true".replace("\\n","\n"),
+        "        guard !requested else { return }\\n        requested = true".replace("\\n","\n"))
+    replace_once(keep, "        guard isRunning else { return }\\n        isRunning = false".replace("\\n","\n"),
+        "        guard requested || isRunning else { return }\\n        requested = false\\n        isRunning = false".replace("\\n","\n"))
+    replace_once(keep, "    private func begin() {\\n        onDeniedChange?(false)".replace("\\n","\n"),
+        "    private func begin() {\\n        guard requested else { return }\\n        isRunning = true\\n        onDeniedChange?(false)".replace("\\n","\n"))
+    replace_once(keep, "        guard isRunning else { return }\\n        switch manager.authorizationStatus".replace("\\n","\n"),
+        "        guard requested else { return }\\n        switch manager.authorizationStatus".replace("\\n","\n"))
+    source=keep.read_text(encoding="utf-8")
+    denied='            onStatus?("Location permission denied, background keep-alive off")'
+    if source.count(denied)!=2:
+        raise ValueError("Unexpected background permission handlers")
+    source=source.replace(denied, "            isRunning = false\n            manager.stopUpdatingLocation()\n            manager.allowsBackgroundLocationUpdates = false\n"+denied)
+    keep.write_text(source,encoding="utf-8")
     # Make the existing background option visible on the main location screen.
     # Respect system permission decisions; never imply that a live link proves GPS.
     screen=root/"LocSim/Views/MapScreen.swift"
@@ -127,7 +152,7 @@ struct JoltLabRoot<Content: View>: View {
                             Text("Mobile Lab").font(.largeTitle.bold())
                             Text("Independent location testing on your iPhone.")
                                 .foregroundStyle(.secondary)
-                            step("1", "Prepare your device", "Enable Developer Mode and complete the trusted pairing setup.")
+                            step("1", "Prepare your device", "Enable Developer Mode. On supported iOS versions, use the on-device setup and confirm in Settings.")
                             step("2", "Start a local session", "Allow the requested local network and VPN permissions. Initial connection requires Wi-Fi.")
                             step("3", "Verify away from the Mac", "Check the reported location in Maps after disconnecting. Ending the mobile session can restore real location.")
                             Toggle("I own or am authorized to test this device.", isOn: $authorized)

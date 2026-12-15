@@ -10,11 +10,17 @@ class Wireless(unittest.TestCase):
     @patch("jolt.devices.run",return_value=(UDID+"\n").encode())
     def test_network_discovery_args(self,run):
         self.assertEqual(devices.network_ids(),[UDID])
-        run.assert_called_once_with(["idevice_id","-l","--network"])
+        run.assert_called_once_with(["idevice_id","-n"])
     @patch("jolt.devices.run",return_value=(UDID+"\n").encode())
     def test_usb_only_discovery(self,run):
         self.assertEqual(devices.ids(),[UDID])
-        run.assert_called_once_with(["idevice_id","-l","--usb"])
+        run.assert_called_once_with(["idevice_id","-l"])
+    @patch("jolt.devices.shutil.which",return_value="tool")
+    @patch("jolt.devices.run",side_effect=__import__("subprocess").CalledProcessError(2,["idevice_id","-l"]))
+    def test_discovery_error_is_not_empty_inventory(self,*args):
+        result=devices.discover()
+        self.assertEqual(result["state"],"error")
+        self.assertIn("code 2",result["message"])
     def test_explicit_network_transport(self):
         self.assertIn("--mobdev2",command("p",UDID,"27.2","set",(25,-80),"network"))
         self.assertNotIn("--mobdev2",command("p",UDID,"27.2","clear"))

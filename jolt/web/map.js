@@ -5,8 +5,9 @@ const state={lat:25.7617,lon:-80.1918,z:11,active:false,chosen:null};
 const limit=85.05112878;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function project(lat,lon,z){const n=256*2**z,s=Math.sin(clamp(lat,-limit,limit)*Math.PI/180);return [(lon+180)/360*n,(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n];}
-function inverse(x,y,z){const n=256*2**z;return [Math.atan(Math.sinh(Math.PI*(1-2*clamp(y,0,n)/n)))*180/Math.PI,((x/n*360)%360+360+180)%360-180];}
+function inverse(x,y,z){const n=256*2**z;return [Math.atan(Math.sinh(Math.PI*(1-2*clamp(y,0,n)/n)))*180/Math.PI,((x/n*360)%360+360)%360-180];}
 const cache=new Map();
+if(typeof module!=="undefined"&&module.exports){module.exports={project,inverse};return;}
 async function image(url,token){
  if(cache.has(url))return cache.get(url);
  const promise=(async()=>{const r=await fetch(url,{headers:{"X-Jolt-Token":token}});if(!r.ok)throw Error("Map tile unavailable");return createImageBitmap(await r.blob());})();

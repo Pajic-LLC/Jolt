@@ -58,3 +58,7 @@ For authorized tests only. Jolt now discovers trusted Wi-Fi sync devices as well
 Modern DVT simulation is a live session according to upstream documentation; an unplugged phone with a reachable host is not fully untethered. Legacy commands can exit while the override remains, but Jolt never assumes this from exit status. Jolt Verify (ios-verifier/) is an independent iOS test companion to capture fresh Core Location observations with the computer disconnected. It does not simulate location itself. No supported mechanism for fully untethered modern iOS has been established in Jolt yet. Clear and verify real GPS after any test, and do not rely on simulated locations for navigation or emergency use.
 
 Sources: https://doronz88.github.io/pymobiledevice3/latest/cli/developer/ and https://doronz88.github.io/pymobiledevice3/latest/guides/ios17-tunnels/.
+
+## On-device location experiment
+
+See [Jolt Mobile Lab](ios-mobile-lab/README.md) for the separately pinned MIT-licensed reference build. This is not a Jolt mobile release and is not signed or hardware-validated. The desktop adapter now explicitly selects USB or Wi-Fi transport and polls its provider state. Jolt Verify includes checkpoint labels and a fresh-fix/target-distance comparison. Actual persistence after host shutdown remains unverified.

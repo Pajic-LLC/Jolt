@@ -8,6 +8,9 @@ on:
       - 'desktop_entry.py'
       - 'requirements-*.txt'
       - '.github/workflows/desktop.yml'
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -40,7 +43,11 @@ jobs:
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
       - name: Archive macOS application
         if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc --keepParent dist/Jolt.app Jolt-macOS.zip
+        run: |
+          mkdir -p dmg-stage
+          ditto dist/Jolt.app dmg-stage/Jolt.app
+          ln -s /Applications dmg-stage/Applications
+          hdiutil create -volname Jolt -srcfolder dmg-stage -format UDZO -ov Jolt-macOS.dmg
       - name: Archive Windows application
         if: runner.os == 'Windows'
         shell: pwsh
@@ -48,6 +55,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Jolt-${{ matrix.name }}-preview
-          path: Jolt-*.zip
+          path: |
+            Jolt-*.dmg
+            Jolt-*.zip
           if-no-files-found: error
           retention-days: 14

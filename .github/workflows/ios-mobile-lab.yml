@@ -6,6 +6,9 @@ on:
     paths:
       - 'ios-mobile-lab/*.py'
       - '.github/workflows/ios-mobile-lab.yml'
+concurrency:
+  group: mobile-lab-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -33,6 +36,9 @@ jobs:
           else
             python3 ios-mobile-lab/prepare.py reference
           fi
+      - name: Run upstream core regression tests
+        working-directory: reference
+        run: swift test --package-path Packages/LocSimCore
       - run: xcodebuild -version
       - run: brew install xcodegen
       - name: Fetch pinned device-service framework

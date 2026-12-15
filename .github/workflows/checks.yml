@@ -25,3 +25,4 @@ jobs:
       - run: python -m compileall -q jolt
       - run: node --check jolt/web/app.js
       - run: node --check jolt/web/map.js
+      - run: node --test tests/map.test.js

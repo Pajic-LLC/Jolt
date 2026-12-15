@@ -6,7 +6,20 @@ from .__main__ import make_server
 def main():
     p=argparse.ArgumentParser(description="Jolt desktop")
     p.add_argument("--enable-location",action="store_true")
+    p.add_argument("--self-test",action="store_true")
     a=p.parse_args()
+    if a.self_test:
+        import webview
+        from .__main__ import ASSETS, WEB
+        for name,_ in ASSETS.values():
+            if not (WEB/name).is_file():
+                raise RuntimeError("Missing asset "+name)
+        s=make_server()
+        s.server_close()
+        return
+    import os, sys
+    if sys.platform=="darwin":
+        os.environ["PATH"]=os.environ.get("PATH","")+os.pathsep+"/opt/homebrew/bin"+os.pathsep+"/usr/local/bin"
     try:
         import webview
     except ImportError:

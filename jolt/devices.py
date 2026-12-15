@@ -10,10 +10,12 @@ ID = re.compile(r"[A-Fa-f0-9-]{8,64}\Z")
 def run(args):
     return subprocess.run(args, capture_output=True, timeout=8, check=True).stdout
 
-def plist(udid, domain=None):
+def plist(udid, domain=None, network=False):
     if not isinstance(udid, str) or not ID.fullmatch(udid):
         raise ValueError("Invalid device")
     args = ["ideviceinfo", "-u", udid, "-x"]
+    if network:
+        args += ["--network"]
     if domain:
         args += ["-q", domain]
     data = plistlib.loads(run(args))
@@ -21,9 +23,9 @@ def plist(udid, domain=None):
         raise ValueError("Unexpected device response")
     return data
 
-def optional(udid, domain):
+def optional(udid, domain, network=False):
     try:
-        return plist(udid, domain)
+        return plist(udid, domain, network=True) if network else plist(udid, domain)
     except (OSError, ValueError, subprocess.SubprocessError, plistlib.InvalidFileException):
         return {}
 
@@ -31,13 +33,13 @@ def integer(data, key, maximum=None):
     n = data.get(key)
     return n if type(n) is int and n >= 0 and (maximum is None or n <= maximum) else None
 
-def info(udid):
+def info(udid, network=False):
     try:
-        p = plist(udid)
+        p = plist(udid, network=True) if network else plist(udid)
     except (OSError, ValueError, subprocess.SubprocessError, plistlib.InvalidFileException):
         return {"id":udid,"name":"Apple device","status":"unavailable"}
-    b = optional(udid, "com.apple.mobile.battery")
-    s = optional(udid, "com.apple.disk_usage")
+    b = optional(udid, "com.apple.mobile.battery", network)
+    s = optional(udid, "com.apple.disk_usage", network)
     total = integer(s, "TotalDataCapacity")
     free = integer(s, "TotalDataAvailable")
     if total is not None and free is not None and free > total:
@@ -45,7 +47,7 @@ def info(udid):
     return {"id":udid,"name":p.get("DeviceName") or "Apple device",
             "model":p.get("ProductType"),"os":p.get("ProductVersion"),
             "build":p.get("BuildVersion"),"kind":p.get("DeviceClass"),
-            "status":"ready","battery":integer(b,"BatteryCurrentCapacity",100),
+            "status":"ready","transport":"network" if network else "usb","battery":integer(b,"BatteryCurrentCapacity",100),
             "charging":b.get("BatteryIsCharging") if type(b.get("BatteryIsCharging")) is bool else None,
             "total":total,"free":free,
             "cycles":integer(b,"CycleCount"),
@@ -56,16 +58,25 @@ def info(udid):
             "model_number":p.get("ModelNumber"),
             "region":p.get("RegionInfo")}
 
-def ids():
-    return list(dict.fromkeys(x.strip() for x in run(["idevice_id","-l"]).decode().splitlines()
+def ids(network=False):
+    return list(dict.fromkeys(x.strip() for x in run(["idevice_id","-l"]+(["--network"] if network else [])).decode().splitlines()
                               if ID.fullmatch(x.strip())))[:16]
+
+def network_ids():
+    try:
+        return ids(network=True)
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return []
 
 def discover():
     if not all(shutil.which(x) for x in ("idevice_id","ideviceinfo")):
         return {"state":"missing","devices":[],"message":"Install libimobiledevice to connect a device."}
     try:
         with ThreadPoolExecutor(max_workers=4) as pool:
-            found = list(pool.map(info, ids()))
-        return {"state":"ready","devices":found,"message":"USB discovery complete." if found else "Connect and trust your iPhone or iPad."}
+            usb=ids()
+            network=[u for u in network_ids() if u not in usb]
+            targets=[(u,False) for u in usb]+[(u,True) for u in network]
+            found=list(pool.map(lambda t:info(*t), targets))
+        return {"state":"ready","devices":found,"message":"Device discovery complete." if found else "Connect and trust your iPhone or iPad, or enable Wi-Fi sync."}
     except (OSError, ValueError, subprocess.SubprocessError):
         return {"state":"error","devices":[],"message":"USB discovery failed. Check the connection and drivers."}

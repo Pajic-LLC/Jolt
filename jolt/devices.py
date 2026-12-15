@@ -1,4 +1,4 @@
-"""Local, read-only trusted USB device inventory."""
+"""Local, read-only trusted USB and network device inventory."""
 import plistlib
 import re
 import shutil
@@ -59,7 +59,7 @@ def info(udid, network=False):
             "region":p.get("RegionInfo")}
 
 def ids(network=False):
-    return list(dict.fromkeys(x.strip() for x in run(["idevice_id","-l"]+(["--network"] if network else [])).decode().splitlines()
+    return list(dict.fromkeys(x.strip() for x in run(["idevice_id","-l"]+(["--network"] if network else ["--usb"])).decode().splitlines()
                               if ID.fullmatch(x.strip())))[:16]
 
 def network_ids():

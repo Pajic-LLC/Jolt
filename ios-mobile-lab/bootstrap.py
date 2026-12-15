@@ -36,16 +36,27 @@ def check_archive(path):
     if digest.hexdigest()!=FRAMEWORK_SHA256:
         raise ValueError("Pinned framework checksum mismatch; refusing to extract.")
 
+def xcode_version(output):
+    m=re.search(r"^Xcode (\d+)(?:\.(\d+))?(?:\.\d+)?\s*$",output,re.MULTILINE)
+    if not m:
+        raise ValueError("Could not determine Xcode version.")
+    return int(m.group(1)),int(m.group(2) or 0)
+
 def prerequisites():
     if sys.platform!="darwin":
-        raise ValueError("A Mac with Xcode 27.1 or later is required for this lab.")
+        raise ValueError("A Mac with Xcode 27.0 or later is required for this lab.")
     for tool in ("git","curl","ditto","xcodegen","xcodebuild"):
         if not shutil.which(tool):
             raise ValueError("Missing "+tool+". Install Xcode and XcodeGen locally first.")
     version=subprocess.check_output(["xcodebuild","-version"],text=True)
-    m=re.search(r"Xcode (\d+)\.(\d+)",version)
-    if not m or tuple(map(int,m.groups()))<(27,1):
-        raise ValueError("The pinned reference requires Xcode 27.1 or later.")
+    selected=xcode_version(version)
+    if selected<(27,0):
+        raise ValueError("Jolt Mobile Lab requires Xcode 27.0 or later.")
+    sdk=subprocess.check_output(["xcodebuild","-version","-sdk","iphoneos","SDKVersion"],text=True).strip()
+    if not re.fullmatch(r"\d+(?:\.\d+){0,2}",sdk) or int(sdk.split(".")[0])<27:
+        raise ValueError("Install the iOS 27 SDK in the selected Xcode.")
+    if selected==(27,0):
+        print("Xcode 27.0 compatibility preview: full iPhone Duo inner-screen support requires a newer SDK; location compatibility is not yet hardware-verified.")
 
 def finish(dest,args,config):
     project=dest/"LocSim.xcodeproj"

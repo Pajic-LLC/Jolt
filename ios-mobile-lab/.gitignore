@@ -1,0 +1,7 @@
+.work/
+__pycache__/
+*.mobileprovision
+*.p12
+*.p8
+*.mobiledevicepairing
+*.pairing

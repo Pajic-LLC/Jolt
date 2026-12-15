@@ -19,16 +19,16 @@ def main():
         return
     import os, sys
     if sys.platform=="darwin":
-        os.environ["PATH"]=os.environ.get("PATH","")+os.pathsep+"/opt/homebrew/bin"+os.pathsep+"/usr/local/bin"
+        os.environ["PATH"]=os.pathsep.join(dict.fromkeys(os.environ.get("PATH","").split(os.pathsep)+["/opt/homebrew/bin","/usr/local/bin",os.path.expanduser("~/.local/bin"),os.path.expanduser("~/Library/Python/3.12/bin")]))
     try:
         import webview
     except ImportError:
         p.exit(1,"Install requirements-desktop.txt first.\n")
-    s=make_server(a.enable_location)
+    s=make_server(True)
     worker=threading.Thread(target=s.serve_forever,daemon=True)
     worker.start()
     try:
-        webview.create_window("Jolt", "http://"+s.authority, width=1240,height=820,min_size=(420,560))
+        webview.create_window("Jolt", "http://"+s.authority, width=1280,height=860,min_size=(760,600))
         webview.start(debug=False)
     finally:
         s.shutdown()

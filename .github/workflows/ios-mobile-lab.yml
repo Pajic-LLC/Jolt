@@ -1,0 +1,51 @@
+name: On-device location reference
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ios-mobile-lab/prepare.py'
+      - '.github/workflows/ios-mobile-lab.yml'
+permissions:
+  contents: read
+jobs:
+  compile-reference:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Rockykln/locsim
+          ref: 4e91ba82e84fbd26e07fa1a3fe9f14be31f00f74
+          path: reference
+          persist-credentials: false
+      - run: python3 ios-mobile-lab/prepare.py reference
+      - run: xcodebuild -version
+      - run: brew install xcodegen
+      - name: Fetch pinned device-service framework
+        working-directory: reference
+        run: |
+          curl --fail --location --retry 3 --output idevice.zip https://github.com/jkcoxson/idevice/releases/download/v0.1.68/idevice-xcframework-v0.1.68.zip
+          echo "c9eccdd1942de756d746a2569d93302774ab0eff1cff314ec8118f768b3d8dc7  idevice.zip" | shasum -a 256 -c -
+          unzip -q idevice.zip
+          mkdir -p Frameworks
+          mv swift/IDevice.xcframework Frameworks/
+      - working-directory: reference
+        run: xcodegen generate
+      - working-directory: reference
+        run: xcodebuild -project LocSim.xcodeproj -scheme LocSim -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/mobile-lab" CODE_SIGNING_ALLOWED=NO build
+      - name: Archive unsigned reference with attribution
+        run: |
+          mkdir -p "$RUNNER_TEMP/reference-artifact"
+          ditto "$RUNNER_TEMP/mobile-lab/Build/Products/Debug-iphoneos/LocSim.app" "$RUNNER_TEMP/reference-artifact/LocSim.app"
+          cp reference/LICENSE reference/THIRD_PARTY_LICENSES.md reference/THIRD_PARTY_NOTICES.md "$RUNNER_TEMP/reference-artifact/"
+          echo 'Rockykln/locsim @ 4e91ba82e84fbd26e07fa1a3fe9f14be31f00f74; bundle IDs modified for Pajic QA; not a Jolt release.' > "$RUNNER_TEMP/reference-artifact/PROVENANCE.txt"
+          ditto -c -k --keepParent "$RUNNER_TEMP/reference-artifact" mobile-lab-unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-lab-unsigned-reference
+          path: mobile-lab-unsigned.zip
+          retention-days: 7

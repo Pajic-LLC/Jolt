@@ -23,7 +23,7 @@ References:
 
 ## Prepare a signed development build locally
 
-From your Jolt checkout on a Mac with Xcode 27.1 or later and XcodeGen:
+From your Jolt checkout on a Mac with Xcode 27.0 or later and XcodeGen:
 
     python3 ios-mobile-lab/bootstrap.py --open --verifier
 
@@ -34,3 +34,7 @@ The branded lab disables the optional upstream survey, but the remaining upstrea
 According to the pinned upstream README, the initial local connection needs Wi-Fi; an established session can continue on cellular. Clearing or closing the mobile session restores real location and starting a new session requires Wi-Fi again. This is a reported upstream behavior, not a Jolt hardware test result. Do not assume a simulated location survives force-quit or reboot.
 
 CI builds both variants without signing; a signed iPhone install and independent physical observations remain required. See the Jolt Verify instructions and hardware validation matrix.
+
+### Xcode 27.0 compatibility preview
+
+The bootstrap accepts Xcode 27.0 with the iOS 27 SDK installed. Upstream raised its documented requirement for full iPhone Duo inner-screen layout; the upstream requirement change did not modify simulation code. Xcode 27.0 compilation and iOS 27.0 physical behavior are not certified until tested. The compatibility workflow must select an actual 27.0 toolchain and never silently substitute a newer SDK. On a Mac with an existing Jolt clone, pull the current branch and rerun bootstrap. An existing prepared workspace can be reopened with --reuse, which does not update its source.

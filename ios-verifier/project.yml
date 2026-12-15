@@ -1,0 +1,17 @@
+name: JoltVerifier
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  JoltVerifier:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: us.pajic.jolt.verifier
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Read location on your own device to verify Jolt test sessions. No data is sent to a server."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Jolt Verify

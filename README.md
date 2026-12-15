@@ -62,3 +62,9 @@ Sources: https://doronz88.github.io/pymobiledevice3/latest/cli/developer/ and ht
 ## On-device location experiment
 
 See [Jolt Mobile Lab](ios-mobile-lab/README.md) for the separately pinned MIT-licensed reference build. This is not a Jolt mobile release and is not signed or hardware-validated. The desktop adapter now explicitly selects USB or Wi-Fi transport and polls its provider state. Jolt Verify includes checkpoint labels and a fresh-fix/target-distance comparison. Actual persistence after host shutdown remains unverified.
+
+## Desktop 0.7 corrective preview
+
+The USB inventory now invokes the documented idevice_id -l (USB) and -n (network) commands. The prior --usb argument was invalid. Finder-launched macOS builds include common Homebrew and pipx paths; device utilities remain separately installed. The desktop opens in Virtual location with location testing available from the normal launcher, subject to explicit device authorization. The build workflow produces an unsigned DMG with an Applications shortcut. Street tiles and place search still need a configured MapTiler key; the offline grid is not a street map.
+
+For the actual iPhone location app, prepare the branded Jolt Lab project with python3 ios-mobile-lab/bootstrap.py --open. Run the LocSim scheme (the internal Xcode target name) on your iPhone using your own paid Apple Developer team. The separate Jolt Verify project is optional engineering QA, not the mobile product. No physical iOS 27.0 persistence result has been established.

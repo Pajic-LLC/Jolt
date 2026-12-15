@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch, Mock
 from jolt import devices
-from jolt.location import Session
+from jolt.location import Session, command, provider_env
 
 UDID="00008110-001234567890001E"
 OTHER="00008110-001234567890001F"
@@ -11,6 +11,21 @@ class Wireless(unittest.TestCase):
     def test_network_discovery_args(self,run):
         self.assertEqual(devices.network_ids(),[UDID])
         run.assert_called_once_with(["idevice_id","-l","--network"])
+    @patch("jolt.devices.run",return_value=(UDID+"\n").encode())
+    def test_usb_only_discovery(self,run):
+        self.assertEqual(devices.ids(),[UDID])
+        run.assert_called_once_with(["idevice_id","-l","--usb"])
+    def test_explicit_network_transport(self):
+        self.assertIn("--mobdev2",command("p",UDID,"27.2","set",(25,-80),"network"))
+        self.assertNotIn("--mobdev2",command("p",UDID,"27.2","clear"))
+        with self.assertRaises(ValueError):
+            command("p",UDID,"27.2","clear",transport="unknown")
+    @patch.dict("os.environ",{"PYMOBILEDEVICE3_UDID":"other","PYMOBILEDEVICE3_TUNNEL":"other","USBMUXD_SOCKET_ADDRESS":"other","JOLT_TEST":"ok"})
+    def test_provider_environment(self):
+        self.assertNotIn("PYMOBILEDEVICE3_UDID",provider_env())
+        self.assertNotIn("PYMOBILEDEVICE3_TUNNEL",provider_env())
+        self.assertNotIn("USBMUXD_SOCKET_ADDRESS",provider_env())
+        self.assertEqual(provider_env()["JOLT_TEST"],"ok")
     @patch("jolt.devices.run")
     def test_network_query_args(self,run):
         import plistlib
@@ -33,6 +48,7 @@ class Wireless(unittest.TestCase):
         s=Session(True)
         result=s.request("set",{"device":UDID,"ack":True,"lat":25,"lon":-80})
         info.assert_called_once_with(UDID,network=True)
+        self.assertIn("--mobdev2",popen.call_args.args[0])
         self.assertEqual(result["transport"],"network")
         self.assertEqual(result["mode"],"dvt")
         self.assertEqual(result["persistence"],"unverified")

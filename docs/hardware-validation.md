@@ -33,3 +33,19 @@ The currently integrated command-line provider is an experimental adapter, not a
 - https://doronz88.github.io/pymobiledevice3/latest/guides/cli-recipes/
 
 Do not turn a successful wired test into an untethered-support claim. If the session requires a live host or tunnel, classify it separately.
+
+## First functional release gate: iPhone location after Mac disconnect
+
+Status: BLOCKED — no signed physical iOS 27.0 run is recorded. Do not ask the owner to retest another cosmetic preview as a functional release.
+
+Required on an owned test iPhone with the actual Jolt mobile app (not the optional verifier):
+
+- Establish a trusted local session and explicitly choose a non-sensitive fixed test point.
+- Confirm the point in an independent location-aware app such as Maps. Fresh fix evidence, rather than a static map pin, is required for engineering certification.
+- Remove USB and shut down the Mac; the point must remain observable with the phone on cellular and with Jolt backgrounded for at least 30 minutes.
+- Return to Jolt, select Restore Location and independently confirm that real GPS is restored. If restore fails, block release.
+- Record the exact app revision, iOS build, time interval, permission state, connection state, and pass/fail/inconclusive, without pairing material or private coordinates.
+
+App force-quit and phone reboot are separate scope; the pinned upstream session does not guarantee survival of either. Do not market either as supported. Automated compilation, mock tests and a successful command are insufficient to pass this gate.
+
+Prioritize correcting setup, connection, clear and lifecycle faults before other modules or release packaging.

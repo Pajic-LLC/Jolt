@@ -1,4 +1,4 @@
-# Jolt Mobile Lab — on-device reference experiment
+# Jolt for iPhone — internal preview
 
 This is a separate upstream-based research build, not Jolt's finished iOS client.
 
@@ -12,7 +12,7 @@ A modern developer location override can revert when the developer session ends.
 
 ## Acceptance
 
-Use a device you own and only test location-aware software with authorization. Record fresh fixes in Jolt Verify at each checkpoint: baseline, wired, USB unplugged, host powered off, cellular only, screen lock, after clear. Compare to a non-sensitive target point. A background observation or a cached fix is not proof. Do not send a pairing record, private key, home coordinates or raw debug logs to GitHub. Clear the simulated location and independently verify real GPS at the end. Keep this experiment separate from production licensing and distribution until dependency/security review and hardware validation are complete.
+Use a device you own and only test location-aware software with authorization. Check the reported location using the built-in Maps app at each checkpoint: baseline, wired, USB unplugged, host powered off, cellular only, screen lock, after clear. Compare to a non-sensitive target point. A background observation or a cached fix is not proof. Do not send a pairing record, private key, home coordinates or raw debug logs to GitHub. Clear the simulated location and independently verify real GPS at the end. Keep this experiment separate from production licensing and distribution until dependency/security review and hardware validation are complete.
 
 The upstream has its own public TestFlight beta: https://testflight.apple.com/join/vyrbctky. This is an independent product, not a Pajic build. Use it as a comparative baseline only if you choose, and review its privacy and permission prompts. The goal is to test feasibility on current hardware before integrating an original Jolt-branded mobile UI.
 
@@ -25,15 +25,15 @@ References:
 
 From your Jolt checkout on a Mac with Xcode 27.0 or later and XcodeGen:
 
-    python3 ios-mobile-lab/bootstrap.py --open --verifier
+    python3 ios-mobile-lab/bootstrap.py --open
 
-The bootstrap prepares the branded variant by default and verifies the pinned framework checksum. Add --reference for the upstream UI variant. Select your paid Apple Developer team in Xcode for the application, packet-tunnel extension and widgets extension, then choose your own iPhone as destination and run. The team can also be specified locally with --team TEAMID. The generated project is in ios-mobile-lab/.work/jolt-lab/LocSim.xcodeproj. The optional --verifier flag generates the independent verifier alongside it in .work/verify. Use --reuse to reopen an existing prepared project without rebuilding its source; this does not update the existing checkout. Do not commit the generated workspace, provisioning profiles or pairing material. Follow the app's own authorized pairing flow. The onboarding guide does not perform pairing itself.
+The bootstrap prepares the branded variant by default and verifies the pinned framework checksum. The unbranded reference build is for CI comparison only. Select your paid Apple Developer team in Xcode for the application, packet-tunnel extension and widgets extension, then choose your own iPhone as destination and run. The team can also be specified locally with --team TEAMID. The generated project is in ios-mobile-lab/.work/jolt-lab/LocSim.xcodeproj. Only one iPhone app is installed. The VPN and widget extensions are embedded in the app. No separate verifier is required. Use --reuse to reopen an existing prepared project without rebuilding its source; this does not update the existing checkout. Do not commit the generated workspace, provisioning profiles or pairing material. Follow the app's own authorized pairing flow. The onboarding guide does not perform pairing itself.
 
 The branded lab disables the optional upstream survey, but the remaining upstream features and network calls have not yet undergone a complete dependency/privacy audit. The branded app is not a production release.
 
 According to the pinned upstream README, the initial local connection needs Wi-Fi; an established session can continue on cellular. Clearing or closing the mobile session restores real location and starting a new session requires Wi-Fi again. This is a reported upstream behavior, not a Jolt hardware test result. Do not assume a simulated location survives force-quit or reboot.
 
-CI builds both variants without signing; a signed iPhone install and independent physical observations remain required. See the Jolt Verify instructions and hardware validation matrix.
+CI builds both variants without signing; a signed iPhone install and independent physical observations remain required. See the hardware validation matrix. The separate verifier is an optional internal engineering tool, not part of the user installation.
 
 ### Xcode 27.0 compatibility preview
 

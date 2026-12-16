@@ -49,12 +49,22 @@ def apply(root):
         raise ValueError("Unexpected background permission handlers")
     source=source.replace(denied, "            isRunning = false\n            manager.stopUpdatingLocation()\n            manager.allowsBackgroundLocationUpdates = false\n"+denied)
     keep.write_text(source,encoding="utf-8")
+    # Publish actual background update state rather than treating the preference as evidence.
+    session=root/"LocSim/Session/SimulationSession.swift"
+    replace_once(session, "    @Published private(set) var backgroundDenied = false",
+        "    @Published private(set) var backgroundDenied = false\n    @Published private(set) var joltBackgroundRunning = false")
+    replace_once(session, "            Task { @MainActor in self?.backgroundDenied = denied }",
+        """            Task { @MainActor in
+                guard let self else { return }
+                self.backgroundDenied = denied
+                self.joltBackgroundRunning = self.keepAlive.isRunning
+            }""")
     # Make the existing background option visible on the main location screen.
     # Respect system permission decisions; never imply that a live link proves GPS.
     screen=root/"LocSim/Views/MapScreen.swift"
     replace_once(screen, "    @AppStorage(SettingsKey.mapStyle)",
         "    @AppStorage(SettingsKey.keepAlive) private var joltBackground = true\n    @AppStorage(SettingsKey.mapStyle)")
-    replace_once(screen, "            if session.backgroundDenied {", """            if !session.isSimulated {
+    replace_once(screen, "            if session.backgroundDenied {", """            if !Demo.isOn && !session.isPreview {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Keep location while using other apps", isOn: $joltBackground)
                         .font(.subheadline)
@@ -64,6 +74,9 @@ def apply(root):
                         }
                     if session.isClearing {
                         Text("Restoring location…")
+                    } else if session.unclearedPlace != nil {
+                        Text("Restoration was not confirmed. Retry Restore Location and check Maps.")
+                            .foregroundStyle(.orange)
                     } else if session.state.isReconnecting || session.state.isFailure {
                         Text("Connection interrupted. Actual location is unconfirmed.")
                     } else if session.state == .active && session.linkOpen {
@@ -73,9 +86,15 @@ def apply(root):
                     } else {
                         Text("No active simulation session.")
                     }
-                    Text(joltBackground && !session.backgroundDenied
-                         ? "Background mode requested; iOS may still end the session."
-                         : "Background mode unavailable. Leaving Jolt may end the simulation.")
+                    if session.backgroundDenied {
+                        Text("Location access denied. Leaving Jolt may end the session.")
+                    } else if !joltBackground {
+                        Text("Background mode is off.")
+                    } else if session.joltBackgroundRunning {
+                        Text("Background location updates running. Persistence is not yet verified.")
+                    } else {
+                        Text("Background mode enabled; updates are not running yet.")
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)

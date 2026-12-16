@@ -24,7 +24,7 @@ def main():
         import webview
     except ImportError:
         p.exit(1,"Install requirements-desktop.txt first.\n")
-    s=make_server(True)
+    s=make_server(True,desktop=True)
     worker=threading.Thread(target=s.serve_forever,daemon=True)
     worker.start()
     try:

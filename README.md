@@ -72,3 +72,7 @@ For the actual iPhone location app, prepare the branded Jolt Lab project with py
 ## Two-app product rule
 
 Jolt ships as one Mac application and one iPhone application. The mobile app owns the local location session; the Mac is for setup and desktop control. Do not ask customers to install Jolt Verify, the upstream reference app, or extra diagnostic apps. The optional engineering verifier stays outside the normal installation path. iPhone extensions are packaged within Jolt, not separate apps. Use the existing Maps app for an initial check; fresh-fix evidence remains an internal release gate. For the mobile project, use python3 ios-mobile-lab/bootstrap.py --open. Signing and hardware validation remain pending.
+
+### Mac-to-iPhone setup (internal preview)
+
+The packaged Mac app now includes a prepared iPhone Xcode project and its checksum-pinned framework. Choose **Set up iPhone** in the Virtual location workspace to extract the project into your local Application Support folder and open Xcode. No separate Jolt download, source clone, Python installation, or verifier is required for this path. Select your own Apple Developer team and connected iPhone in Xcode and run the LocSim scheme (the installed app is named Jolt). The project remains unsigned until you sign locally; this does not automatically install the app or pair the phone. The desktop-only setup action is authenticated and never uploads credentials. The packaged setup flow and persistence on physical iOS 27.0 hardware remain unverified.

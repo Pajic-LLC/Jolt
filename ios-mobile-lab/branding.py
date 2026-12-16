@@ -108,11 +108,11 @@ def apply(root):
     s=project.read_text(encoding="utf-8")
     if s.count("INFOPLIST_KEY_CFBundleDisplayName: LocSim")!=3:
         raise ValueError("Unexpected display names")
-    project.write_text(s.replace("INFOPLIST_KEY_CFBundleDisplayName: LocSim","INFOPLIST_KEY_CFBundleDisplayName: Jolt Lab"),encoding="utf-8")
+    project.write_text(s.replace("INFOPLIST_KEY_CFBundleDisplayName: LocSim","INFOPLIST_KEY_CFBundleDisplayName: Jolt"),encoding="utf-8")
     for rel in ("LocSim/Info.plist","LocSimTunnel/Info.plist","LocSimWidgets/Info.plist"):
         p=root/rel
         data=plistlib.loads(p.read_bytes())
-        data["CFBundleDisplayName"]="Jolt Lab"
+        data["CFBundleDisplayName"]="Jolt"
         p.write_bytes(plistlib.dumps(data,sort_keys=False))
     # Keep upstream source and license notices, but make its survey unreachable
     # even if an existing debug screen invokes send directly.
@@ -168,7 +168,7 @@ struct JoltLabRoot<Content: View>: View {
                                 Text("jolt").foregroundStyle(.primary)
                                 Text(".").foregroundStyle(pink)
                             }.font(.system(size: 48, weight: .heavy))
-                            Text("Mobile Lab").font(.largeTitle.bold())
+                            Text("Virtual location").font(.largeTitle.bold())
                             Text("Independent location testing on your iPhone.")
                                 .foregroundStyle(.secondary)
                             step("1", "Prepare your device", "Enable Developer Mode. On supported iOS versions, use the on-device setup and confirm in Settings.")

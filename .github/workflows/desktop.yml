@@ -7,6 +7,7 @@ on:
       - 'jolt/**'
       - 'ios-mobile-lab/*.py'
       - 'desktop_entry.py'
+      - 'tests/**'
       - 'requirements-*.txt'
       - '.github/workflows/desktop.yml'
 concurrency:
@@ -54,7 +55,11 @@ jobs:
           xcodegen generate
           cd ..
           python ios-mobile-lab/package_project.py mobile-reference jolt/mobile/Jolt-iPhone-project.zip
-          python -c 'from jolt.mobile_setup import KIT,unpack; import tempfile; from pathlib import Path; t=tempfile.TemporaryDirectory(); unpack(KIT,Path(t.name)); t.cleanup()'
+          python -c 'from jolt.mobile_setup import KIT,unpack; import os; from pathlib import Path; unpack(KIT,Path(os.environ["RUNNER_TEMP"])/"jolt-mobile-kit")'
+      - name: Compile the extracted iPhone project before packaging
+        if: runner.os == 'macOS'
+        run: |
+          xcodebuild -project "$RUNNER_TEMP/jolt-mobile-kit/LocSim.xcodeproj" -scheme LocSim -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/jolt-mobile-build" CODE_SIGNING_ALLOWED=NO build
       - name: Build Mac application with bundled iPhone project
         if: runner.os == 'macOS'
         run: python -m PyInstaller --noconfirm --clean --name Jolt --windowed --add-data "jolt/web:jolt/web" --add-data "jolt/mobile/Jolt-iPhone-project.zip:jolt/mobile" --osx-bundle-identifier us.pajic.jolt desktop_entry.py

@@ -8,7 +8,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
-from . import maps, library
+from . import maps, library, mobile_setup
 from .devices import discover
 from .location import Session
 
@@ -54,6 +54,9 @@ class Handler(BaseHTTPRequestHandler):
             if path=="/":
                 body=body.replace(b"__TOKEN__",self.server.token.encode())
             self.respond(200,body,kind)
+        elif path=="/api/mobile/setup":
+            if self.token():
+                self.json(200,{"available":self.server.desktop and mobile_setup.status()["available"]})
         elif path in ("/api/devices","/api/location"):
             if self.token():
                 self.json(200,discover() if path=="/api/devices" else self.server.session.status())
@@ -94,6 +97,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.permitted(True) or not self.token():
             return
+        if self.path=="/api/mobile/setup":
+            if not self.server.desktop:
+                self.json(403,{"error":"Setup is only available in the desktop app."})
+                return
+            try:
+                self.json(200,mobile_setup.open_project())
+            except (ValueError,OSError,subprocess.SubprocessError) as e:
+                self.json(503,{"error":str(e) if isinstance(e,ValueError) else "Could not prepare the local iPhone project."})
+            return
         action={"/api/location/set":"set","/api/location/clear":"clear"}.get(self.path)
         if not action:
             self.json(404,{"error":"Not found"})
@@ -114,11 +126,12 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError,subprocess.SubprocessError):
             self.json(503,{"error":"Provider or connection failed. Device state is not confirmed."})
 
-def make_server(enabled=False):
+def make_server(enabled=False,desktop=False):
     server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
     server.authority=f"127.0.0.1:{server.server_port}"
     server.token=secrets.token_urlsafe(32)
     server.session=Session(enabled)
+    server.desktop=desktop
     return server
 
 def main():

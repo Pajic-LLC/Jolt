@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/ios-xcode27-compat.yml'
+      - 'ios-mobile-lab/*.py'
+concurrency:
+  group: ios-xcode27-compat-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -30,11 +34,13 @@ jobs:
           done
           if [ -z "$found" ]; then
             echo "::error::No Xcode 27.0 with the 27.0 iPhone SDK installed on this runner. Compatibility is not verified."
+            echo "### Xcode 27.0 unavailable — compatibility NOT verified" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           echo "DEVELOPER_DIR=$found" >> "$GITHUB_ENV"
       - run: xcodebuild -version && xcodebuild -version -sdk iphoneos SDKVersion
       - run: brew install xcodegen
       - run: python3 ios-mobile-lab/bootstrap.py
-      - working-directory: ios-mobile-lab/.work/jolt-lab
+      - name: Compile current Jolt overlay with exact SDK
+        working-directory: ios-mobile-lab/.work/jolt-lab
         run: xcodebuild -project LocSim.xcodeproj -scheme LocSim -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build

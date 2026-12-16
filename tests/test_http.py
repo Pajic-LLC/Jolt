@@ -26,3 +26,9 @@ class Http(unittest.TestCase):
     def test_disabled_write(self):
         h={"X-Jolt-Token":self.s.token,"Origin":"http://"+self.s.authority,"Content-Type":"application/json"}
         self.assertEqual(self.request("POST","/api/location/set",h,"{}")[0],400)
+
+    def test_mobile_setup_browser_denied(self):
+        h={"X-Jolt-Token":self.s.token,"Origin":"http://"+self.s.authority,"Content-Type":"application/json"}
+        self.assertEqual(self.request("POST","/api/mobile/setup",h,"{}")[0],403)
+    def test_mobile_setup_token_required(self):
+        self.assertEqual(self.request("GET","/api/mobile/setup")[0],403)

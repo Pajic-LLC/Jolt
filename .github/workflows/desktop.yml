@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'jolt/**'
+      - 'ios-mobile-lab/*.py'
       - 'desktop_entry.py'
       - 'requirements-*.txt'
       - '.github/workflows/desktop.yml'
@@ -31,7 +32,35 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-build.txt
       - run: python -m unittest discover -s tests -v
-      - run: python -m PyInstaller --noconfirm --clean --name Jolt --windowed --add-data "jolt/web:jolt/web" --osx-bundle-identifier us.pajic.jolt desktop_entry.py
+      - name: Fetch pinned mobile source
+        if: runner.os == 'macOS'
+        uses: actions/checkout@v4
+        with:
+          repository: Rockykln/locsim
+          ref: 4e91ba82e84fbd26e07fa1a3fe9f14be31f00f74
+          path: mobile-reference
+          persist-credentials: false
+      - name: Prepare bundled iPhone project
+        if: runner.os == 'macOS'
+        run: |
+          python ios-mobile-lab/prepare.py mobile-reference --branded
+          brew install xcodegen
+          cd mobile-reference
+          curl --fail --location --retry 3 --output idevice.zip https://github.com/jkcoxson/idevice/releases/download/v0.1.68/idevice-xcframework-v0.1.68.zip
+          echo "c9eccdd1942de756d746a2569d93302774ab0eff1cff314ec8118f768b3d8dc7  idevice.zip" | shasum -a 256 -c -
+          unzip -q idevice.zip
+          mkdir -p Frameworks
+          mv swift/IDevice.xcframework Frameworks/
+          xcodegen generate
+          cd ..
+          python ios-mobile-lab/package_project.py mobile-reference jolt/mobile/Jolt-iPhone-project.zip
+          python -c 'from jolt.mobile_setup import KIT,unpack; import tempfile; from pathlib import Path; t=tempfile.TemporaryDirectory(); unpack(KIT,Path(t.name)); t.cleanup()'
+      - name: Build Mac application with bundled iPhone project
+        if: runner.os == 'macOS'
+        run: python -m PyInstaller --noconfirm --clean --name Jolt --windowed --add-data "jolt/web:jolt/web" --add-data "jolt/mobile/Jolt-iPhone-project.zip:jolt/mobile" --osx-bundle-identifier us.pajic.jolt desktop_entry.py
+      - name: Build Windows application
+        if: runner.os == 'Windows'
+        run: python -m PyInstaller --noconfirm --clean --name Jolt --windowed --add-data "jolt/web:jolt/web" desktop_entry.py
       - name: Verify bundled assets (macOS)
         if: runner.os == 'macOS'
         run: dist/Jolt.app/Contents/MacOS/Jolt --self-test

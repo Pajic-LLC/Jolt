@@ -37,6 +37,12 @@ Provider references: https://doronz88.github.io/pymobiledevice3/latest/cli/devel
 
 The shell uses the platform webview, not native widgets throughout. Windows needs WebView2; macOS needs a compatible Python/pywebview setup. Use --enable-location only for authorized device testing.
 
+## Discovery-only desktop development check
+
+For a local, reviewed development build, start `python -m jolt.desktop --discovery-only` (or pass `--discovery-only` to the locally developed desktop executable). This is deliberately **not** a location test. The window opens Overview and Diagnostics only, with real trusted-device discovery; demo mode, virtual location controls, mobile setup, files, and external map/firmware lookups are unavailable. The loopback API accepts authenticated device inventory reads and static assets only, and rejects all write endpoints even with a valid request token. The normal desktop launcher is unchanged. `--discovery-only` and `--enable-location` cannot be combined.
+
+Use only a device you own and already trust. Record only whether the intended phone appeared, its model and transport, and whether the reported status is ready. Do not publish device identifiers or other device data. This check does not sign, install or change anything on the phone and cannot establish untethered location support. A locally built development app is not a signed/notarized distribution installer; do not override macOS security warnings.
+
 ## Online map and address search
 
 Set your own MapTiler Cloud API key in the environment variable JOLT_MAPTILER_KEY before starting Jolt. No key is included. Activate online mode in the map workspace; tile coordinates and submitted place searches go to MapTiler, not device identifiers. Review provider usage terms, billing and attribution before commercial distribution. The offline view is a coordinate grid, not geographic imagery. The public Nominatim service is not used.

@@ -52,14 +52,20 @@ class Handler(BaseHTTPRequestHandler):
             name,kind=ASSETS[path]
             body=(WEB/name).read_bytes()
             if path=="/":
-                body=body.replace(b"__TOKEN__",self.server.token.encode())
+                mode=b"discovery-only" if self.server.discovery_only else b"normal"
+                body=body.replace(b"__TOKEN__",self.server.token.encode()).replace(b"__MODE__",mode)
             self.respond(200,body,kind)
+        elif self.server.discovery_only and path!="/api/devices":
+            self.json(403,{"error":"Discovery-only mode permits device inventory only."})
         elif path=="/api/mobile/setup":
             if self.token():
                 self.json(200,{"available":self.server.desktop and mobile_setup.status()["available"]})
         elif path in ("/api/devices","/api/location"):
             if self.token():
-                self.json(200,discover() if path=="/api/devices" else self.server.session.status())
+                if path=="/api/devices":
+                    self.json(200,discover(discovery_only=True) if self.server.discovery_only else discover())
+                else:
+                    self.json(200,self.server.session.status())
         elif path in ("/api/library/media","/api/library/backups","/api/library/firmware"):
             if not self.token():
                 return
@@ -97,6 +103,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.permitted(True) or not self.token():
             return
+        if self.server.discovery_only:
+            self.json(403,{"error":"Discovery-only mode permits device inventory only."})
+            return
         if self.path=="/api/mobile/setup":
             if not self.server.desktop:
                 self.json(403,{"error":"Setup is only available in the desktop app."})
@@ -126,12 +135,15 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError,subprocess.SubprocessError):
             self.json(503,{"error":"Provider or connection failed. Device state is not confirmed."})
 
-def make_server(enabled=False,desktop=False):
+def make_server(enabled=False,desktop=False,discovery_only=False):
+    if discovery_only and enabled:
+        raise ValueError("Discovery-only mode cannot enable location.")
     server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
     server.authority=f"127.0.0.1:{server.server_port}"
     server.token=secrets.token_urlsafe(32)
     server.session=Session(enabled)
     server.desktop=desktop
+    server.discovery_only=discovery_only
     return server
 
 def main():

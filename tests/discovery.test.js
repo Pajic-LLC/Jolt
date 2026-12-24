@@ -18,7 +18,7 @@ async function mount(mode, hash = "#Overview") {
   const document = {querySelector: query, body: query("body"), hidden: false};
   const location = {hash};
   const window = {addEventListener(name, fn) {events.set(name, fn);}};
-  const payload = {devices: [{id: "fixture", name: "Synthetic phone", status: "ready", transport: "usb"}], message: "Found fixture"};
+  const payload = {devices: [{id: "fixture", name: "Synthetic phone", status: mode === "discovery-only" ? "detected" : "ready", transport: "usb"}], message: "Found fixture"};
   const context = {document, window, location, localStorage: {getItem() {}, setItem() {}},
     matchMedia() {return {matches: false, addEventListener() {}};},
     setInterval() {}, fetch: async (url) => {calls.push(url); return {ok: true, json: async () => payload};}};
@@ -37,6 +37,8 @@ test("discovery mode starts on real inventory and blocks location or external UI
   const view = app.query("#view").innerHTML;
   assert.match(view, /Discovery-only mode/);
   assert.match(view, /Synthetic phone/);
+  assert.match(view, /USB detected/);
+  assert.doesNotMatch(view, /USB connected|Sample data/);
   assert.doesNotMatch(view, /Set test location|Enable online map|Set up iPhone/);
   assert.equal(app.query("#demo").hidden, true);
   app.query("#demo").onclick();

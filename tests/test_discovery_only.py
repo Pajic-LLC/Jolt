@@ -3,6 +3,8 @@ import contextlib
 import http.client
 import io
 import json
+import plistlib
+import subprocess
 import threading
 import unittest
 from unittest.mock import Mock, patch
@@ -47,7 +49,71 @@ class DiscoveryOnlyHTTP(unittest.TestCase):
             status, body = self.request("GET", "/api/devices", self.headers)
             self.assertEqual(status, 200)
             self.assertEqual(json.loads(body), fixture)
-            discover.assert_called_once_with()
+            discover.assert_called_once_with(discovery_only=True)
+
+    def test_discovery_http_uses_simple_reads_and_local_provider_environment(self):
+        # Synthetic identifiers: exercise the real HTTP -> discovery -> subprocess
+        # argv path, including USB/Wi-Fi deduplication and inaccessible fields.
+        usb = "00008110-001234567890001A"
+        wifi = "00008110-001234567890001B"
+        unavailable = "00008110-001234567890001C"
+        usb_info = ["ideviceinfo", "-u", usb, "-x", "-s"]
+        wifi_info = ["ideviceinfo", "-u", wifi, "-x", "-s", "--network"]
+        unavailable_info = ["ideviceinfo", "-u", unavailable, "-x", "-s", "--network"]
+        outputs = {
+            ("idevice_id", "-l"): (usb + "\n").encode(),
+            ("idevice_id", "-n"): (usb + "\n" + wifi + "\n" + unavailable + "\n").encode(),
+            tuple(usb_info): plistlib.dumps({"DeviceName": "Synthetic USB", "ProductType": "iPhoneFixture"}),
+            tuple(usb_info + ["-q", "com.apple.mobile.battery"]): None,
+            tuple(usb_info + ["-q", "com.apple.disk_usage"]): plistlib.dumps({"TotalDataCapacity": 100, "TotalDataAvailable": 25}),
+            tuple(wifi_info): plistlib.dumps({"DeviceName": "Synthetic Wi-Fi"}),
+            tuple(wifi_info + ["-q", "com.apple.mobile.battery"]): plistlib.dumps({}),
+            tuple(wifi_info + ["-q", "com.apple.disk_usage"]): None,
+            tuple(unavailable_info): None,
+        }
+        adversarial = {
+            "PATH": "fixture-path", "SystemRoot": "fixture-systemroot", "LANG": "C",
+            "USBMUXD_SOCKET_ADDRESS": "remote.invalid:27015", "usbmuxd_socket_address": "remote2.invalid:27015",
+            "USBMUXD_SOCKET_PATH": "remote-socket", "LiBuSbMuXd_SoCkEt_AdDrEsS": "remote.invalid:27015",
+            "PYMOBILEDEVICE3_UDID": "other-device", "PYMOBILEDEVICE3_TUNNEL": "remote.invalid",
+            "NETMUXD_HOST": "remote.invalid", "HTTP_PROXY": "http://remote.invalid",
+            "LD_PRELOAD": "untrusted-library", "DYLD_INSERT_LIBRARIES": "untrusted-library", "UNRELATED_SECRET": "not-for-tool",
+        }
+        def fake_cli(argv, **kwargs):
+            self.assertIn(tuple(argv), outputs, "Unexpected provider or pairing command")
+            self.assertFalse(kwargs.get("shell", False))
+            self.assertTrue(kwargs["check"])
+            self.assertEqual({k.upper(): v for k,v in kwargs["env"].items()},
+                             {"PATH": "fixture-path", "SYSTEMROOT": "fixture-systemroot", "LANG": "C"})
+            data = outputs[tuple(argv)]
+            if data is None:
+                raise subprocess.CalledProcessError(1, argv)
+            return subprocess.CompletedProcess(argv, 0, stdout=data, stderr=b"")
+        with patch.dict("os.environ", adversarial, clear=True), \
+             patch("jolt.devices.shutil.which", return_value="fixture-tool"), \
+             patch("jolt.devices.subprocess.run", side_effect=fake_cli) as cli:
+            status, body = self.request("GET", "/api/devices", self.headers)
+        self.assertEqual(status, 200)
+        devices = json.loads(body)["devices"]
+        self.assertEqual([(d["id"], d["status"], d["transport"]) for d in devices],
+                         [(usb, "detected", "usb"), (wifi, "detected", "network"), (unavailable, "detected", "network")])
+        self.assertEqual(devices[0]["model"], "iPhoneFixture")
+        self.assertIsNone(devices[0]["battery"])
+        self.assertEqual(devices[0]["free"], 25)
+        self.assertIsNone(devices[1]["battery"])
+        self.assertIsNone(devices[1]["free"])
+        self.assertNotIn("model", devices[2])
+        self.assertNotIn("battery", devices[2])
+        self.assertCountEqual([tuple(call.args[0]) for call in cli.call_args_list], list(outputs))
+
+    def test_normal_metadata_keeps_regular_provider_invocation(self):
+        # The existing normal-mode behavior is deliberately outside this change.
+        from jolt import devices
+        argv = ["ideviceinfo", "-u", "00008110-001234567890001A", "-x"]
+        with patch("jolt.devices.subprocess.run", return_value=subprocess.CompletedProcess(
+                argv, 0, stdout=plistlib.dumps({"DeviceName": "Synthetic normal"}))) as cli:
+            self.assertEqual(devices.plist(argv[2])["DeviceName"], "Synthetic normal")
+        cli.assert_called_once_with(argv, capture_output=True, timeout=8, check=True)
 
     def test_location_setup_library_map_and_firmware_are_inaccessible(self):
         blocked_reads = ("/api/location", "/api/mobile/setup", "/api/library/media?device=fixture",

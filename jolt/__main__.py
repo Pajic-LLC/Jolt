@@ -62,7 +62,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(200,{"available":self.server.desktop and mobile_setup.status()["available"]})
         elif path in ("/api/devices","/api/location"):
             if self.token():
-                self.json(200,discover() if path=="/api/devices" else self.server.session.status())
+                if path=="/api/devices":
+                    self.json(200,discover(discovery_only=True) if self.server.discovery_only else discover())
+                else:
+                    self.json(200,self.server.session.status())
         elif path in ("/api/library/media","/api/library/backups","/api/library/firmware"):
             if not self.token():
                 return
